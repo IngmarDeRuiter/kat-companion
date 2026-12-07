@@ -51,6 +51,8 @@ De app wordt gedeeld met een vriend. Updates moeten automatisch binnenkomen, zon
 - Geen code signing (kost geld). SmartScreen-waarschuwing komt alleen bij de eerste installatie, niet bij updates.
 - **Zo gebouwd:** `electron-updater` in `main.js` (`setupAutoUpdates`): check 10 s na start en elke 4 uur, alleen als `app.isPackaged`. Bij `update-downloaded` zegt de kat "Nieuwe versie klaar!" en toont het tray-menu "Update installeren en herstarten"; anders installeert hij bij afsluiten. Tray toont ook de versie en "Zoek naar updates".
 - `package.json` → `build.publish`: GitHub `IngmarDeRuiter/kat-companion`, `releaseType: release` (anders maakt electron-builder een draft die niemand ziet). Release bevat `Kat-Setup-x.y.z.exe`, `.blockmap` en `latest.yml` (die laatste leest de updater).
+- **`tools/release.js`**: controleert schone werkmap → pusht en maakt tag `v<versie>` → maakt zelf een **concept**-release (`gh release create --draft`) → electron-builder uploadt daarin (`releaseType=draft`) → controleert dat `.exe`, `.blockmap` en `latest.yml` er staan → pas dan publiceren (`gh release edit --draft=false --latest`). Reden: electron-builder uploadt parallel en maakte bij v1.0.0 per bestand een eigen release (twee releases met dezelfde tag). Na publiceren kan een downloadlink een paar minuten 404 geven (GitHub-cache), dat trekt vanzelf bij.
+- Releases: v1.0.0 (2026-12-07), de eerste.
 - `gh` staat in `C:\Program Files\GitHub CLI\gh.exe` (geïnstalleerd 2026-12-07, ingelogd als IngmarDeRuiter).
 
 ## macOS-versie (besproken 2026-12-07, nog niet besloten of gebouwd)
