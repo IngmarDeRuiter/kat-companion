@@ -1,0 +1,206 @@
+// Hoofdproces: een klein transparant venster dat met de kat meebeweegt (dus over alle schermen) + tray-icoon.
+const { app, BrowserWindow, screen, ipcMain, Tray, Menu, nativeImage, powerMonitor } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { autoUpdater } = require('electron-updater');
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+}
+
+// Grootte van het kat-venster (DIP). De kat staat onderaan in het midden; erboven is ruimte voor ballonnen.
+const WIN_W = 320;
+const WIN_H = 280;
+
+let win = null;
+let tray = null;
+let paused = false;
+let updateStatus = null; // null | 'checking' | 'downloading' | 'ready' | 'none' | 'error'
+
+// "Starten met Windows": bij een portable .exe het echte .exe-pad gebruiken (niet de uitpakmap),
+// en zonder packaging moet electron.exe het pad naar deze map meekrijgen.
+function loginOptions() {
+  if (process.env.PORTABLE_EXECUTABLE_FILE) return { path: process.env.PORTABLE_EXECUTABLE_FILE };
+  if (!app.isPackaged) return { path: process.execPath, args: [app.getAppPath()] };
+  return {};
+}
+
+// Sprites via fs lezen: dat werkt ook binnen het app.asar-archief van de .exe.
+function loadSprite(name) {
+  return nativeImage.createFromBuffer(fs.readFileSync(path.join(__dirname, 'sprites', `${name}.png`)));
+}
+
+function displaysInfo() {
+  const primary = screen.getPrimaryDisplay();
+  return {
+    primaryId: primary.id,
+    displays: screen.getAllDisplays().map((d) => ({ id: d.id, bounds: d.bounds, workArea: d.workArea })),
+  };
+}
+
+function createWindow() {
+  const p = screen.getPrimaryDisplay().workArea;
+  win = new BrowserWindow({
+    x: Math.round(p.x + p.width / 2 - WIN_W / 2),
+    y: p.y + p.height - WIN_H,
+    width: WIN_W,
+    height: WIN_H,
+    transparent: true,
+    frame: false,
+    resizable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    focusable: false,
+    alwaysOnTop: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
+  });
+
+  // 'screen-saver' niveau zorgt dat de kat ook boven de taakbalk zichtbaar is.
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setIgnoreMouseEvents(true, { forward: true });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+
+  // Windows haalt de taakbalk soms naar voren; regelmatig opnieuw bovenop zetten.
+  setInterval(() => {
+    if (win && !win.isDestroyed()) win.setAlwaysOnTop(true, 'screen-saver');
+  }, 3000);
+}
+
+function sendDisplays() {
+  if (win && !win.isDestroyed()) win.webContents.send('displays-changed', displaysInfo());
+}
+
+// Na slaapstand of ontgrendelen kan Windows de vensterstand veranderd hebben. Alles opnieuw zetten
+// en de renderer laten vergeten wat hij dacht te weten (zie onResync in cat.js).
+function resync() {
+  if (!win || win.isDestroyed()) return;
+  win.setIgnoreMouseEvents(true, { forward: true });
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.webContents.send('resync', displaysInfo());
+}
+
+function resyncAfterWake() {
+  // Schermen hebben na het ontwaken even nodig; daarom een paar keer.
+  for (const ms of [500, 2000, 5000]) setTimeout(resync, ms);
+}
+
+function buildTrayMenu() {
+  const login = app.getLoginItemSettings(loginOptions()).openAtLogin;
+  return Menu.buildFromTemplate([
+    { label: `Kat-companion v${app.getVersion()}`, enabled: false },
+    { type: 'separator' },
+    {
+      label: paused ? 'Wakker maken' : 'Laten slapen (pauze)',
+      click: () => {
+        paused = !paused;
+        win.webContents.send('set-paused', paused);
+        tray.setContextMenu(buildTrayMenu());
+      },
+    },
+    { label: 'Naar het hoofdscherm roepen', click: () => win.webContents.send('call-cat') },
+    {
+      label: 'Starten met Windows',
+      type: 'checkbox',
+      checked: login,
+      click: (item) => app.setLoginItemSettings({ ...loginOptions(), openAtLogin: item.checked }),
+    },
+    { type: 'separator' },
+    updateStatus === 'ready'
+      ? { label: 'Update installeren en herstarten', click: () => autoUpdater.quitAndInstall() }
+      : {
+        label: {
+          checking: 'Zoeken naar updates...',
+          downloading: 'Update wordt gedownload...',
+          none: 'Zoek naar updates (je hebt de nieuwste)',
+          error: 'Zoek naar updates (vorige keer mislukt)',
+        }[updateStatus] || 'Zoek naar updates',
+        enabled: app.isPackaged && updateStatus !== 'checking' && updateStatus !== 'downloading',
+        click: () => checkForUpdates(),
+      },
+    { label: 'Afsluiten', click: () => app.quit() },
+  ]);
+}
+
+function createTray() {
+  tray = new Tray(loadSprite('sit').resize({ height: 16 }));
+  tray.setToolTip('Kat-companion');
+  tray.setContextMenu(buildTrayMenu());
+}
+
+// ---------- Automatische updates (GitHub Releases, zie CLAUDE.md) ----------
+function setUpdateStatus(status) {
+  updateStatus = status;
+  if (tray) tray.setContextMenu(buildTrayMenu());
+}
+
+function checkForUpdates() {
+  if (!app.isPackaged) return; // in dev (npm start) bestaat er geen release om mee te vergelijken
+  autoUpdater.checkForUpdates().catch(() => setUpdateStatus('error'));
+}
+
+function setupAutoUpdates() {
+  if (!app.isPackaged) return;
+  autoUpdater.autoDownload = true;          // op de achtergrond downloaden
+  autoUpdater.autoInstallOnAppQuit = true;  // installeren zodra de kat afgesloten wordt (of de pc uitgaat)
+  autoUpdater.on('checking-for-update', () => setUpdateStatus('checking'));
+  autoUpdater.on('update-available', () => setUpdateStatus('downloading'));
+  autoUpdater.on('update-not-available', () => setUpdateStatus('none'));
+  autoUpdater.on('error', () => setUpdateStatus('error')); // geen internet e.d.: gewoon later opnieuw
+  autoUpdater.on('update-downloaded', (info) => {
+    setUpdateStatus('ready');
+    if (win && !win.isDestroyed()) win.webContents.send('update-ready', info.version);
+  });
+  setTimeout(checkForUpdates, 10 * 1000);                // kort na het opstarten
+  setInterval(checkForUpdates, 4 * 60 * 60 * 1000);       // en daarna elke 4 uur
+}
+
+// ---------- IPC ----------
+ipcMain.on('set-ignore-mouse', (_e, ignore) => {
+  if (!win || win.isDestroyed()) return;
+  if (ignore) win.setIgnoreMouseEvents(true, { forward: true });
+  else win.setIgnoreMouseEvents(false);
+});
+
+// Renderer geeft de linkerbovenhoek van het venster in schermcoördinaten (DIP).
+ipcMain.on('move-window', (_e, x, y) => {
+  if (!win || win.isDestroyed()) return;
+  // setBounds i.p.v. setPosition: houdt de grootte vast bij schermen met verschillende schaal.
+  win.setBounds({ x: Math.round(x), y: Math.round(y), width: WIN_W, height: WIN_H });
+});
+
+ipcMain.handle('get-init', () => ({ ...displaysInfo(), winW: WIN_W, winH: WIN_H }));
+
+ipcMain.handle('get-cursor', () => screen.getCursorScreenPoint());
+
+// Alfa-maskers van de sprites, zodat de renderer alleen op de kat zelf klikbaar is
+// (canvas.getImageData werkt niet betrouwbaar met file://-afbeeldingen).
+ipcMain.handle('get-sprite-masks', (_e, names) => {
+  const masks = {};
+  for (const name of names) {
+    const img = loadSprite(name);
+    const { width, height } = img.getSize();
+    const bgra = img.toBitmap();
+    const alpha = new Uint8Array(width * height);
+    for (let i = 0; i < alpha.length; i++) alpha[i] = bgra[i * 4 + 3];
+    masks[name] = { width, height, alpha };
+  }
+  return masks;
+});
+
+app.whenReady().then(() => {
+  createWindow();
+  createTray();
+  setupAutoUpdates();
+  screen.on('display-metrics-changed', sendDisplays);
+  screen.on('display-added', sendDisplays);
+  screen.on('display-removed', sendDisplays);
+  powerMonitor.on('resume', resyncAfterWake);
+  powerMonitor.on('unlock-screen', resyncAfterWake);
+});
+
+app.on('window-all-closed', () => app.quit());

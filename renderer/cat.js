@@ -1,0 +1,452 @@
+// Gedrag van de kat: lopen, zitten, slapen, aaien, oppakken en laten vallen.
+// Alle posities (cat.x, cat.y) zijn schermcoördinaten (DIP) over alle schermen heen;
+// het kleine venster wordt elke frame naar de kat verplaatst.
+(async () => {
+  const CONFIG = {
+    scale: 0.3,          // grootte van de kat t.o.v. de bron-sprites
+    walkSpeed: 55,       // pixels per seconde
+    runSpeed: 140,       // als hij achter de muis aan rent
+    stepDistance: 8,    // zoveel px lopen = volgend loopframe
+    gravity: 2200,       // px/s² bij vallen
+    groundOffset: 3,     // pootjes een paar px over de taakbalkrand
+    bottomPad: 8,        // ruimte onder de kat in het venster
+  };
+
+  // Richting waarin elke sprite van nature kijkt (1 = rechts, -1 = links, 0 = recht vooruit)
+  // en een schaalcorrectie (de loopframes zijn op een kleinere schaal getekend).
+  const SPRITES = {
+    // Loopframes uit PixelLab: gemaakt van stand.png verkleind naar 240 px breed (factor 0.536),
+    // dus 1 / 0.536 = 1.87 om even groot te zijn als de andere poses.
+    'walk-0': { dir: 1, mul: 1.87 },
+    'walk-1': { dir: 1, mul: 1.87 },
+    'walk-2': { dir: 1, mul: 1.87 },
+    'walk-3': { dir: 1, mul: 1.87 },
+    'walk-4': { dir: 1, mul: 1.87 },
+    'walk-5': { dir: 1, mul: 1.87 },
+    'walk-6': { dir: 1, mul: 1.87 },
+    'walk-7': { dir: 1, mul: 1.87 },
+    'sit': { dir: 0, mul: 1 },
+    'sit-bowtie': { dir: 0, mul: 1 },
+    'loaf': { dir: 0, mul: 1 },
+    'sleep-curl': { dir: 1, mul: 1 },
+    'sleep-stretch': { dir: -1, mul: 1 },
+  };
+  const WALK_FRAMES = ['walk-0', 'walk-1', 'walk-2', 'walk-3', 'walk-4', 'walk-5', 'walk-6', 'walk-7'];
+
+  const api = window.catApi;
+  const catEl = document.getElementById('cat');
+  const fxEl = document.getElementById('fx');
+
+  const init = await api.getInit();
+  let screens = init;
+  const WIN_W = init.winW, WIN_H = init.winH;
+  const masks = await api.getSpriteMasks(Object.keys(SPRITES));
+
+  // Afbeeldingen vooraf laden zodat het wisselen van frames niet knippert.
+  await Promise.all(Object.keys(SPRITES).map((name) => new Promise((res) => {
+    const img = new Image();
+    img.onload = res;
+    img.onerror = res;
+    img.src = `../sprites/${name}.png`;
+  })));
+
+  // ---------- Schermen ----------
+  const primary = () => screens.displays.find((d) => d.id === screens.primaryId) || screens.displays[0];
+  const inX = (d, x) => x >= d.bounds.x && x < d.bounds.x + d.bounds.width;
+  const floorOf = (d) => d.workArea.y + d.workArea.height + CONFIG.groundOffset;
+
+  // Het scherm waar de kat "boven" staat: eerst schermen die x bevatten en waarvan de vloer
+  // onder de kat ligt; anders het dichtstbijzijnde scherm.
+  function displayAt(x, y) {
+    const candidates = screens.displays.filter((d) => inX(d, x));
+    if (candidates.length) {
+      const below = candidates.filter((d) => floorOf(d) >= y - 2).sort((a, b) => floorOf(a) - floorOf(b));
+      return below[0] || candidates.sort((a, b) => floorOf(b) - floorOf(a))[0];
+    }
+    let best = screens.displays[0], bestDist = Infinity;
+    for (const d of screens.displays) {
+      const dist = Math.min(Math.abs(x - d.bounds.x), Math.abs(x - (d.bounds.x + d.bounds.width)));
+      if (dist < bestDist) { bestDist = dist; best = d; }
+    }
+    return best;
+  }
+
+  const start = primary();
+  const cat = {
+    pose: '',            // logische pose: walk, sit, sit-bowtie, loaf, sleep-curl, sleep-stretch
+    sprite: '',          // daadwerkelijke afbeelding
+    x: start.bounds.x + start.bounds.width / 2,
+    y: floorOf(start),   // y = onderkant van de kat
+    dir: 1,
+    mode: 'idle',
+    timer: 6,
+    targetX: 0,
+    speed: CONFIG.walkSpeed,
+    walkDist: 0,
+    vx: 0,
+    vy: 0,
+    pulse: 0,
+    zTimer: 0,
+  };
+  let paused = false;
+  let lastRect = { left: 0, top: 0, w: 0, h: 0, flip: false };
+  let winPos = { x: NaN, y: NaN };
+  let lastMoveSent = 0;
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pick = (weights) => {
+    const total = Object.values(weights).reduce((s, w) => s + w, 0);
+    let r = Math.random() * total;
+    for (const [k, w] of Object.entries(weights)) { if ((r -= w) <= 0) return k; }
+    return Object.keys(weights)[0];
+  };
+  const sizeOf = (sprite) => {
+    const s = CONFIG.scale * SPRITES[sprite].mul;
+    return { w: masks[sprite].width * s, h: masks[sprite].height * s };
+  };
+  const currentFloor = () => floorOf(displayAt(cat.x, cat.y));
+
+  function setSprite(sprite) {
+    if (cat.sprite !== sprite) {
+      cat.sprite = sprite;
+      catEl.src = `../sprites/${sprite}.png`;
+    }
+  }
+
+  function setPose(pose) {
+    if (cat.pose === pose) return;
+    cat.pose = pose;
+    cat.pulse = 1;
+    setSprite(pose === 'walk' ? WALK_FRAMES[0] : pose);
+  }
+
+  // ---------- Effecten (in venster-coördinaten, bewegen mee met de kat) ----------
+  const catTopLocal = () => WIN_H - CONFIG.bottomPad - sizeOf(cat.sprite).h;
+
+  function floatText(text, cls = '') {
+    const el = document.createElement('div');
+    el.className = `float ${cls}`;
+    el.textContent = text;
+    el.style.left = `${WIN_W / 2 + rand(-15, 15)}px`;
+    el.style.top = `${Math.max(0, catTopLocal() - 10)}px`;
+    fxEl.appendChild(el);
+    setTimeout(() => el.remove(), 2300);
+  }
+
+  function bubble(text) {
+    fxEl.querySelectorAll('.bubble').forEach((b) => b.remove());
+    const el = document.createElement('div');
+    el.className = 'bubble';
+    el.textContent = text;
+    el.style.left = `${WIN_W / 2}px`;
+    el.style.top = `${Math.max(0, catTopLocal() - 34)}px`;
+    fxEl.appendChild(el);
+    setTimeout(() => el.remove(), 1700);
+  }
+
+  // ---------- Toestanden ----------
+  function startWalk(targetX, speed = CONFIG.walkSpeed) {
+    const d = displayAt(cat.x, cat.y);
+    const half = sizeOf(WALK_FRAMES[0]).w / 2;
+    cat.targetX = Math.max(d.bounds.x + half, Math.min(d.bounds.x + d.bounds.width - half, targetX));
+    cat.speed = speed;
+    cat.dir = cat.targetX >= cat.x ? 1 : -1;
+    cat.mode = 'walk';
+    setPose('walk');
+  }
+
+  function startIdle(pose, seconds) {
+    cat.mode = pose.startsWith('sleep') ? 'sleep' : 'idle';
+    cat.timer = seconds;
+    setPose(pose);
+  }
+
+  function randomWalk() {
+    const d = displayAt(cat.x, cat.y);
+    const dist = rand(150, Math.min(700, d.bounds.width * 0.5));
+    let dir = Math.random() < 0.5 ? -1 : 1;
+    const nx = cat.x + dir * dist;
+    if (nx < d.bounds.x + 80 || nx > d.bounds.x + d.bounds.width - 80) dir = -dir;
+    startWalk(cat.x + dir * dist);
+  }
+
+  async function chaseCursor() {
+    const p = await api.getCursor();
+    const d = displayAt(cat.x, cat.y);
+    if (!inX(d, p.x)) { randomWalk(); return; } // muis staat op een ander scherm
+    startWalk(p.x, Math.abs(p.x - cat.x) > 400 ? CONFIG.runSpeed : CONFIG.walkSpeed * 1.4);
+  }
+
+  function nextAction() {
+    if (paused) { startIdle('sleep-curl', 9999); return; }
+    let choice;
+    switch (cat.pose) {
+      case 'walk':
+        choice = pick({ sit: 35, loaf: 20, 'sit-bowtie': 8, walk: 27, sleep: 10 }); break;
+      case 'sit':
+      case 'sit-bowtie':
+        choice = pick({ walk: 50, loaf: 18, sleep: 14, chase: 18 }); break;
+      case 'loaf':
+        choice = pick({ sleep: 50, walk: 30, sit: 20 }); break;
+      default: // na het slapen eerst even rechtop
+        choice = 'sit';
+    }
+    switch (choice) {
+      case 'walk': randomWalk(); break;
+      case 'chase': chaseCursor(); break;
+      case 'sit': startIdle('sit', rand(4, 10)); break;
+      case 'sit-bowtie': startIdle('sit-bowtie', rand(5, 9)); bubble('*deftig*'); break;
+      case 'loaf': startIdle('loaf', rand(8, 18)); break;
+      case 'sleep':
+        startIdle(Math.random() < 0.5 ? 'sleep-curl' : 'sleep-stretch', rand(25, 60)); break;
+    }
+  }
+
+  // ---------- Interactie ----------
+  function hitTest(lx, ly) {
+    const r = lastRect;
+    if (lx < r.left || lx > r.left + r.w || ly < r.top || ly > r.top + r.h) return false;
+    const m = masks[cat.sprite];
+    let px = Math.floor(((lx - r.left) / r.w) * m.width);
+    const py = Math.floor(((ly - r.top) / r.h) * m.height);
+    if (r.flip) px = m.width - 1 - px;
+    // Een klein beetje marge: kijk ook naar buurpixels.
+    for (let dy = -3; dy <= 3; dy += 3) {
+      for (let dx = -3; dx <= 3; dx += 3) {
+        const x = px + dx, y = py + dy;
+        if (x >= 0 && y >= 0 && x < m.width && y < m.height && m.alpha[y * m.width + x] > 40) return true;
+      }
+    }
+    return false;
+  }
+
+  // De muispositie wordt zelf opgevraagd (elke frame) i.p.v. via mousemove: Windows stuurt
+  // muisbewegingen niet betrouwbaar door naar een doorklikbaar venster.
+  let mouseOver = false;
+  let press = null;          // { sx, sy, dragging } in schermcoördinaten
+  let cursor = null;         // laatste cursorpositie op het scherm { x, y, t }
+  let prevCursor = null;
+  let cursorPending = 0;     // tijdstip van het openstaande verzoek (0 = geen)
+
+  function setMouseOver(over) {
+    if (over === mouseOver) return;
+    mouseOver = over;
+    api.setIgnoreMouse(!over);
+    catEl.classList.toggle('hover', over);
+  }
+
+  function pollCursor() {
+    // Vangnet: een verzoek dat na slaapstand nooit antwoord krijgt mag de muis niet voorgoed blokkeren.
+    if (cursorPending && performance.now() - cursorPending < 1000) return;
+    const id = cursorPending = performance.now();
+    api.getCursor().then((p) => {
+      if (id !== cursorPending) return; // verouderd antwoord
+      cursorPending = 0;
+      prevCursor = cursor;
+      cursor = { x: p.x, y: p.y, t: performance.now() };
+      handleCursor();
+    });
+  }
+
+  function handleCursor() {
+    if (!press) {
+      // Klikbaar maken als de muis op de kat staat, anders klikken er doorheen.
+      setMouseOver(hitTest(cursor.x - winPos.x, cursor.y - winPos.y));
+      return;
+    }
+    if (!press.dragging && Math.hypot(cursor.x - press.sx, cursor.y - press.sy) > 6) {
+      press.dragging = true;
+      cat.mode = 'held';
+      cat.vx = 0; cat.vy = 0;
+      setPose('sit');
+      catEl.classList.add('grab');
+      bubble(pick({ 'Hé!': 1, 'Mrrp?': 1, 'Zet me neer!': 1 }));
+    }
+    if (press.dragging && cat.mode === 'held') {
+      if (prevCursor) {
+        const dt = Math.max(8, cursor.t - prevCursor.t) / 1000;
+        // Snelheid licht uitmiddelen zodat gooien natuurlijk voelt.
+        cat.vx = cat.vx * 0.5 + ((cursor.x - prevCursor.x) / dt) * 0.5;
+        cat.vy = cat.vy * 0.5 + ((cursor.y - prevCursor.y) / dt) * 0.5;
+      }
+      cat.x = cursor.x;
+      cat.y = cursor.y + sizeOf('sit').h * 0.35;
+    }
+  }
+
+  window.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || !hitTest(e.clientX, e.clientY)) return;
+    press = { sx: winPos.x + e.clientX, sy: winPos.y + e.clientY, dragging: false };
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!press) return;
+    if (press.dragging) {
+      catEl.classList.remove('grab');
+      cat.mode = 'fall';
+      cat.vx = Math.max(-900, Math.min(900, cat.vx));
+      cat.vy = Math.max(-900, Math.min(900, cat.vy));
+    } else {
+      pet();
+    }
+    press = null;
+  });
+
+  function pet() {
+    if (cat.mode === 'sleep') {
+      bubble(pick({ '?!': 1, 'Mrrhh...': 1 }));
+      startIdle('sit', rand(3, 6));
+      return;
+    }
+    if (cat.mode === 'walk') startIdle('sit', rand(4, 8));
+    bubble(pick({ 'Miauw!': 3, 'Prrrr': 3, 'Mrrp!': 2, 'Nog een keer!': 1 }));
+    for (let i = 0; i < 3; i++) setTimeout(() => floatText('♥', 'heart'), i * 180);
+    cat.pulse = 1;
+  }
+
+  // ---------- Berichten van het hoofdproces ----------
+  function dropOnPrimary() {
+    const p = primary();
+    cat.x = p.bounds.x + p.bounds.width / 2;
+    cat.y = p.bounds.y + 150;
+    cat.vx = 0; cat.vy = 0;
+    cat.mode = 'fall';
+    setPose('sit');
+  }
+
+  api.onDisplaysChanged((info) => {
+    screens = info;
+    const onScreen = screens.displays.some((d) => inX(d, cat.x));
+    if (!onScreen) dropOnPrimary();
+    else if (cat.mode !== 'held') { cat.mode = 'fall'; cat.vx = 0; cat.vy = 0; }
+  });
+  // Na slaapstand/ontgrendelen: alles wat we "onthouden" hebben weggooien en opnieuw instellen,
+  // want Windows kan de vensterpositie en de klik-door-stand intussen veranderd hebben.
+  api.onResync((info) => {
+    screens = info;
+    press = null;
+    cursorPending = 0;
+    prevCursor = null;
+    mouseOver = false; // hoofdproces heeft klik-door net weer aangezet
+    catEl.classList.remove('hover', 'grab');
+    winPos = { x: NaN, y: NaN }; // dwingt een nieuwe move-window af
+    const onScreen = screens.displays.some((d) => inX(d, cat.x));
+    if (!onScreen) dropOnPrimary();
+    else if (cat.mode === 'held' || cat.mode === 'fall') { cat.mode = 'fall'; cat.vx = 0; cat.vy = 0; }
+  });
+  api.onUpdateReady(() => {
+    bubble('Nieuwe versie klaar!');
+  });
+  api.onPaused((p) => {
+    paused = p;
+    if (p) { bubble('Welterusten'); startIdle('sleep-curl', 9999); }
+    else { bubble('Goeiemorgen!'); startIdle('sit', 3); }
+  });
+  api.onCallCat(() => {
+    dropOnPrimary();
+    bubble('Ik kom!');
+  });
+
+  // ---------- Hoofdlus ----------
+  let prev = performance.now();
+  let t = 0;
+  function frame(now) {
+    const dt = Math.min(0.05, (now - prev) / 1000);
+    prev = now;
+    t += dt;
+
+    let rot = 0;
+
+    switch (cat.mode) {
+      case 'walk': {
+        const step = cat.speed * dt;
+        const diff = cat.targetX - cat.x;
+        if (Math.abs(diff) <= step) { cat.x = cat.targetX; nextAction(); }
+        else {
+          cat.x += Math.sign(diff) * step;
+          cat.walkDist += step;
+          setSprite(WALK_FRAMES[Math.floor(cat.walkDist / CONFIG.stepDistance) % WALK_FRAMES.length]);
+        }
+        break;
+      }
+      case 'idle':
+        cat.timer -= dt;
+        if (cat.timer <= 0) nextAction();
+        break;
+      case 'sleep':
+        cat.timer -= dt;
+        cat.zTimer -= dt;
+        if (cat.zTimer <= 0) { floatText('z'); cat.zTimer = rand(1.5, 2.6); }
+        if (cat.timer <= 0) nextAction();
+        break;
+      case 'held':
+        rot = Math.max(-25, Math.min(25, cat.vx / 40));
+        break;
+      case 'fall': {
+        cat.vy += CONFIG.gravity * dt;
+        cat.x += cat.vx * dt;
+        cat.y += cat.vy * dt;
+        cat.vx *= 0.98;
+        // Niet buiten alle schermen vliegen: tegen de buitenranden stuiteren.
+        const left = Math.min(...screens.displays.map((d) => d.bounds.x));
+        const right = Math.max(...screens.displays.map((d) => d.bounds.x + d.bounds.width));
+        const half = sizeOf(cat.sprite).w / 2;
+        if (cat.x < left + half) { cat.x = left + half; cat.vx = Math.abs(cat.vx) * 0.5; }
+        if (cat.x > right - half) { cat.x = right - half; cat.vx = -Math.abs(cat.vx) * 0.5; }
+        rot = Math.max(-20, Math.min(20, cat.vx / 50));
+        const floor = currentFloor();
+        if (cat.y >= floor) {
+          const hard = cat.vy > 900;
+          cat.y = floor;
+          cat.vy = 0; cat.vx = 0;
+          cat.pulse = 1.6;
+          startIdle('sit', rand(2, 5));
+          if (hard) bubble('Oef!');
+        }
+        break;
+      }
+    }
+
+    if (cat.mode !== 'held' && cat.mode !== 'fall') cat.y = currentFloor();
+
+    // Kleine "plof" bij een pose-wissel.
+    cat.pulse = Math.max(0, cat.pulse - dt * 5);
+    const squash = 1 - 0.06 * Math.sin(cat.pulse * Math.PI);
+    // Ademhalen in rust/slaap.
+    const breathe = (cat.mode === 'idle' || cat.mode === 'sleep')
+      ? 1 + Math.sin(t * (cat.mode === 'sleep' ? 1.6 : 2.4)) * 0.012 : 1;
+
+    // Venster naar de kat verplaatsen als het verandert, en elke seconde sowieso
+    // (vangnet voor als Windows het venster stiekem verplaatst heeft).
+    const wx = Math.round(cat.x - WIN_W / 2);
+    const wy = Math.round(cat.y - (WIN_H - CONFIG.bottomPad));
+    const moved = wx !== winPos.x || wy !== winPos.y;
+    if (moved || now - lastMoveSent > 1000) {
+      winPos = { x: wx, y: wy };
+      lastMoveSent = now;
+      api.moveWindow(wx, wy);
+    }
+
+    // Kat tekenen: onderaan in het midden van het venster.
+    const { w, h } = sizeOf(cat.sprite);
+    const natural = SPRITES[cat.sprite].dir;
+    const flip = natural !== 0 && natural !== cat.dir;
+    const left = WIN_W / 2 - w / 2;
+    const top = WIN_H - CONFIG.bottomPad - h;
+    lastRect = { left, top, w, h, flip };
+
+    catEl.style.width = `${w}px`;
+    catEl.style.height = `${h}px`;
+    catEl.style.transform =
+      `translate(${left}px, ${top}px) rotate(${rot}deg) ` +
+      `scale(${flip ? -1 : 1}, ${squash * breathe})`;
+
+    pollCursor();
+
+    requestAnimationFrame(frame);
+  }
+
+  setPose('sit');
+  bubble('Hoi!');
+  requestAnimationFrame(frame);
+})();

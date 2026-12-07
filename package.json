@@ -1,0 +1,65 @@
+{
+  "name": "kat-companion",
+  "version": "1.0.0",
+  "description": "Desktop-kat die over je bureaublad en taakbalk loopt",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "sprites": "node tools/extract-sprites.js",
+    "dist": "electron-builder --win nsis --publish never",
+    "release": "node tools/release.js"
+  },
+  "keywords": [],
+  "author": "Ingmar de Ruiter",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "jimp": "^0.22.12"
+  },
+  "productName": "Kat",
+  "build": {
+    "appId": "nl.katcompanion.app",
+    "productName": "Kat",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**",
+      "sprites/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Kat",
+      "artifactName": "Kat-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "IngmarDeRuiter",
+        "repo": "kat-companion",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/IngmarDeRuiter/kat-companion.git"
+  }
+}

@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.log
+
+# Afgekeurde/oude bronplaatjes (niet nodig om de app te bouwen)
+Pixelkat loopanimatie in vijf frames.png
+Gemini_Generated_Image_9mntuf9mntuf9mnt.jfif
+Gemini_Generated_Image_z83g4az83g4az83g.jfif
+Gemini_Generated_Image_iwr4n0iwr4n0iwr4.jfif
+Gemini_Generated_Image_r1s3dpr1s3dpr1s3.jfif
+
+# Lokale Claude-instellingen
+.claude/settings.local.json
