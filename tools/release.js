@@ -6,10 +6,11 @@ const fs = require('fs');
 
 const GH_CANDIDATES = ['gh', 'C:/Program Files/GitHub CLI/gh.exe'];
 let token = null;
+let GH = null;
 for (const gh of GH_CANDIDATES) {
   try {
     token = execFileSync(gh, ['auth', 'token'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
-    if (token) break;
+    if (token) { GH = gh; break; }
   } catch { /* volgende proberen */ }
 }
 if (!token) {
@@ -35,9 +36,24 @@ execSync('git push', { stdio: 'inherit' });
 execSync(`git tag ${tag}`);
 execSync(`git push origin ${tag}`, { stdio: 'inherit' });
 
-console.log(`Release ${tag} bouwen en publiceren...`);
-execSync('npx electron-builder --win nsis --publish always', {
+// Eerst zelf een concept-release aanmaken. electron-builder uploadt bestanden tegelijk en maakt anders
+// per bestand een eigen release aan (gebeurd bij v1.0.0: twee releases met dezelfde tag).
+execFileSync(GH, ['release', 'create', tag, '--draft', '--title', version, '--notes', `Versie ${version}`], { stdio: 'inherit' });
+
+console.log(`Release ${tag} bouwen en uploaden...`);
+execSync('npx electron-builder --win nsis --publish always -c.publish.releaseType=draft', {
   stdio: 'inherit',
   env: { ...process.env, GH_TOKEN: token },
 });
-console.log(`Klaar: https://github.com/IngmarDeRuiter/kat-companion/releases/tag/v${version}`);
+
+// Controleren dat alles erin staat, dan pas publiceren (geïnstalleerde katten zien hem vanaf nu).
+const assets = JSON.parse(execFileSync(GH, ['release', 'view', tag, '--json', 'assets']).toString())
+  .assets.map((a) => a.name);
+const needed = [`Kat-Setup-${version}.exe`, `Kat-Setup-${version}.exe.blockmap`, 'latest.yml'];
+const missing = needed.filter((n) => !assets.includes(n));
+if (missing.length) {
+  console.error(`Release blijft concept, er ontbreekt: ${missing.join(', ')}`);
+  process.exit(1);
+}
+execFileSync(GH, ['release', 'edit', tag, '--draft=false', '--latest'], { stdio: 'inherit' });
+console.log(`Klaar: https://github.com/IngmarDeRuiter/kat-companion/releases/tag/${tag}`);
