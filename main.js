@@ -104,7 +104,7 @@ function buildTrayMenu() {
     },
     { label: 'Naar het hoofdscherm roepen', click: () => win.webContents.send('call-cat') },
     {
-      label: 'Starten met Windows',
+      label: process.platform === 'darwin' ? 'Starten bij inloggen' : 'Starten met Windows',
       type: 'checkbox',
       checked: login,
       click: (item) => app.setLoginItemSettings({ ...loginOptions(), openAtLogin: item.checked }),
@@ -193,6 +193,7 @@ ipcMain.handle('get-sprite-masks', (_e, names) => {
 });
 
 app.whenReady().then(() => {
+  if (process.platform === 'darwin') app.dock.hide(); // alleen de kat en het menubalk-icoon, geen Dock-icoon
   createWindow();
   createTray();
   setupAutoUpdates();

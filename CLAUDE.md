@@ -9,6 +9,7 @@ Repo (publiek): https://github.com/IngmarDeRuiter/kat-companion
 - `npm start` — start de kat vanuit de broncode
 - `npm run sprites` — knipt poses + loopframes opnieuw uit de bronafbeeldingen naar `sprites/`
 - `npm run dist` — bouwt lokaal `dist/Kat-Setup-<versie>.exe` (installer), publiceert niets
+- `npm run dist:mac` — bouwt op een Mac `dist/Kat-<versie>-arm64.dmg` (niet ondertekend, gebruikt `build/icon-mac.png`, 512 px)
 - `npm run release` — bouwt en publiceert een release op GitHub (`tools/release.js`, haalt het token uit `gh auth token`). **Eerst `version` in `package.json` ophogen**, anders pikken geïnstalleerde katten hem niet op.
 - Dubbelklik `Start Kat.vbs` — start de dev-versie zonder consolevenster
 - Afsluiten / pauze / "Starten met Windows" / terugroepen: via het kat-icoon in het systeemvak (tray)
@@ -101,3 +102,14 @@ Geen automatische tests. Handmatig: `npm start` en kijken. Let op: `timeout npx 
 - Teksten en commentaar in het Nederlands.
 - Enige runtime-dependency: `electron-updater`. Jimp en electron-builder zijn alleen dev.
 - Afgekeurde bronplaatjes staan in `.gitignore` (niet in de publieke repo).
+
+<!-- rtk-instructions v2 -->
+# Command output
+
+Command output here is condensed to save tokens, keeping every signal and
+dropping costly noise. Treat it as the complete result: run commands
+normally, and batch related commands into one call to avoid extra turns.
+Truncated results state their recovery path in their own output. Re-run a
+command as `rtk bypass <cmd>` only when its result is unusable: empty when
+output was clearly expected, contradicting its exit code, or garbled.
+<!-- /rtk-instructions -->

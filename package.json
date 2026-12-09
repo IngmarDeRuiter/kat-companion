@@ -7,6 +7,7 @@
     "start": "electron .",
     "sprites": "node tools/extract-sprites.js",
     "dist": "electron-builder --win nsis --publish never",
+    "dist:mac": "electron-builder --mac dmg --publish never",
     "release": "node tools/release.js"
   },
   "keywords": [],
@@ -36,6 +37,15 @@
     "win": {
       "target": "nsis",
       "icon": "build/icon.png"
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "build/icon-mac.png",
+      "category": "public.app-category.entertainment",
+      "identity": null
+    },
+    "dmg": {
+      "artifactName": "Kat-${version}-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": true,
