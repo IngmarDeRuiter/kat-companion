@@ -1,5 +1,5 @@
 // Hoofdproces: een klein transparant venster dat met de kat meebeweegt (dus over alle schermen) + tray-icoon.
-const { app, BrowserWindow, screen, ipcMain, Tray, Menu, nativeImage, powerMonitor } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, Tray, Menu, nativeImage, powerMonitor, net, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { autoUpdater } = require('electron-updater');
@@ -15,7 +15,8 @@ const WIN_H = 280;
 let win = null;
 let tray = null;
 let paused = false;
-let updateStatus = null; // null | 'checking' | 'downloading' | 'ready' | 'none' | 'error'
+let updateStatus = null; // null | 'checking' | 'downloading' | 'ready' | 'available' (alleen macOS) | 'none' | 'error'
+const IS_MAC = process.platform === 'darwin';
 
 // "Starten met Windows": bij een portable .exe het echte .exe-pad gebruiken (niet de uitpakmap),
 // en zonder packaging moet electron.exe het pad naar deze map meekrijgen.
@@ -104,7 +105,7 @@ function buildTrayMenu() {
     },
     { label: 'Naar het hoofdscherm roepen', click: () => win.webContents.send('call-cat') },
     {
-      label: process.platform === 'darwin' ? 'Starten bij inloggen' : 'Starten met Windows',
+      label: IS_MAC ? 'Starten bij inloggen' : 'Starten met Windows',
       type: 'checkbox',
       checked: login,
       click: (item) => app.setLoginItemSettings({ ...loginOptions(), openAtLogin: item.checked }),
@@ -112,6 +113,8 @@ function buildTrayMenu() {
     { type: 'separator' },
     updateStatus === 'ready'
       ? { label: 'Update installeren en herstarten', click: () => autoUpdater.quitAndInstall() }
+      : updateStatus === 'available'
+      ? { label: 'Download de nieuwste versie van GitHub', click: () => shell.openExternal('https://github.com/IngmarDeRuiter/kat-companion/releases/latest') }
       : {
         label: {
           checking: 'Zoeken naar updates...',
@@ -140,11 +143,32 @@ function setUpdateStatus(status) {
 
 function checkForUpdates() {
   if (!app.isPackaged) return; // in dev (npm start) bestaat er geen release om mee te vergelijken
+  if (IS_MAC) return checkMacRelease();
   autoUpdater.checkForUpdates().catch(() => setUpdateStatus('error'));
+}
+
+// macOS: zichzelf updaten kan alleen met een ondertekende app, dus alleen kijken of er een nieuwere .dmg is.
+async function checkMacRelease() {
+  setUpdateStatus('checking');
+  try {
+    const res = await net.fetch('https://api.github.com/repos/IngmarDeRuiter/kat-companion/releases/latest');
+    if (!res.ok) throw new Error(`GitHub ${res.status}`);
+    const rel = await res.json();
+    const hasDmg = (rel.assets || []).some((a) => a.name.endsWith('.dmg'));
+    // shortcut: elke andere tag dan de eigen versie telt als nieuwer; klopt zolang releases alleen omhoog gaan
+    setUpdateStatus(hasDmg && rel.tag_name !== `v${app.getVersion()}` ? 'available' : 'none');
+  } catch {
+    setUpdateStatus('error');
+  }
 }
 
 function setupAutoUpdates() {
   if (!app.isPackaged) return;
+  if (IS_MAC) {
+    setTimeout(checkForUpdates, 10 * 1000);
+    setInterval(checkForUpdates, 4 * 60 * 60 * 1000);
+    return;
+  }
   autoUpdater.autoDownload = true;          // op de achtergrond downloaden
   autoUpdater.autoInstallOnAppQuit = true;  // installeren zodra de kat afgesloten wordt (of de pc uitgaat)
   autoUpdater.on('checking-for-update', () => setUpdateStatus('checking'));
@@ -193,7 +217,7 @@ ipcMain.handle('get-sprite-masks', (_e, names) => {
 });
 
 app.whenReady().then(() => {
-  if (process.platform === 'darwin') app.dock.hide(); // alleen de kat en het menubalk-icoon, geen Dock-icoon
+  if (IS_MAC) app.dock.hide(); // alleen de kat en het menubalk-icoon, geen Dock-icoon
   createWindow();
   createTray();
   setupAutoUpdates();

@@ -54,6 +54,7 @@ De app wordt gedeeld met een vriend. Updates moeten automatisch binnenkomen, zon
 - `package.json` → `build.publish`: GitHub `IngmarDeRuiter/kat-companion`, `releaseType: release` (anders maakt electron-builder een draft die niemand ziet). Release bevat `Kat-Setup-x.y.z.exe`, `.blockmap` en `latest.yml` (die laatste leest de updater).
 - **`tools/release.js`**: controleert schone werkmap → pusht en maakt tag `v<versie>` → maakt zelf een **concept**-release (`gh release create --draft`) → electron-builder uploadt daarin (`releaseType=draft`) → controleert dat `.exe`, `.blockmap` en `latest.yml` er staan → pas dan publiceren (`gh release edit --draft=false --latest`). Reden: electron-builder uploadt parallel en maakte bij v1.0.0 per bestand een eigen release (twee releases met dezelfde tag). Na publiceren kan een downloadlink een paar minuten 404 geven (GitHub-cache), dat trekt vanzelf bij.
 - Releases: v1.0.0 (2026-12-07), de eerste.
+- **macOS (2026-12-09):** geen electron-updater (werkt alleen ondertekend). `checkMacRelease()` vraagt via de GitHub API de laatste release op; staat daar een `.dmg` en is de tag niet `v<eigen versie>`, dan toont het menu "Download de nieuwste versie van GitHub" (opent de releasepagina). Elke release heeft dus ook een `.dmg` nodig, anders zien Mac-gebruikers niets.
 - `gh` staat in `C:\Program Files\GitHub CLI\gh.exe` (geïnstalleerd 2026-12-07, ingelogd als IngmarDeRuiter).
 
 ## macOS-versie (besproken 2026-12-07, nog niet besloten of gebouwd)
