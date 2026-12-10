@@ -6,9 +6,9 @@
     scale: 0.3,          // grootte van de kat t.o.v. de bron-sprites
     walkSpeed: 55,       // pixels per seconde
     runSpeed: 140,       // als hij achter de muis aan rent
+    sneakSpeed: 200,     // over het bureaublad naar een icoon
     stepDistance: 8,    // zoveel px lopen = volgend loopframe
     gravity: 2200,       // px/s² bij vallen
-    groundOffset: 3,     // pootjes een paar px over de taakbalkrand
     bottomPad: 8,        // ruimte onder de kat in het venster
   };
 
@@ -30,11 +30,24 @@
     'loaf': { dir: 0, mul: 1 },
     'sleep-curl': { dir: 1, mul: 1 },
     'sleep-stretch': { dir: -1, mul: 1 },
+    // Losse poses uit PixelLab, zelfde verkleining als de loopframes.
+    'held': { dir: 1, mul: 1.87 },
+    'fall': { dir: 1, mul: 1.87 },
+    'hungry': { dir: 1, mul: 1.87 },
+    'angry': { dir: 1, mul: 1.87 },
+    'eat': { dir: 1, mul: 1.87 },
+    'bowl-empty': { dir: 0, mul: 1.87 },
+    'bowl-full': { dir: 0, mul: 1.87 },
   };
+  const BOWL_X = 100; // afstand van het midden van de kat tot het midden van het bakje
   const WALK_FRAMES = ['walk-0', 'walk-1', 'walk-2', 'walk-3', 'walk-4', 'walk-5', 'walk-6', 'walk-7'];
+  const DRAG_FRAMES = WALK_FRAMES.map((name) => name.replace('walk', 'drag')); // lopen met een papiertje in de bek
+  for (const name of DRAG_FRAMES) SPRITES[name] = { dir: 1, mul: 1.87 };
+  const FRAMES = { walk: WALK_FRAMES, drag: DRAG_FRAMES };
 
   const api = window.catApi;
   const catEl = document.getElementById('cat');
+  const bowlEl = document.getElementById('bowl');
   const fxEl = document.getElementById('fx');
 
   const init = await api.getInit();
@@ -52,24 +65,7 @@
 
   // ---------- Schermen ----------
   const primary = () => screens.displays.find((d) => d.id === screens.primaryId) || screens.displays[0];
-  const inX = (d, x) => x >= d.bounds.x && x < d.bounds.x + d.bounds.width;
-  const floorOf = (d) => d.workArea.y + d.workArea.height + CONFIG.groundOffset;
-
-  // Het scherm waar de kat "boven" staat: eerst schermen die x bevatten en waarvan de vloer
-  // onder de kat ligt; anders het dichtstbijzijnde scherm.
-  function displayAt(x, y) {
-    const candidates = screens.displays.filter((d) => inX(d, x));
-    if (candidates.length) {
-      const below = candidates.filter((d) => floorOf(d) >= y - 2).sort((a, b) => floorOf(a) - floorOf(b));
-      return below[0] || candidates.sort((a, b) => floorOf(b) - floorOf(a))[0];
-    }
-    let best = screens.displays[0], bestDist = Infinity;
-    for (const d of screens.displays) {
-      const dist = Math.min(Math.abs(x - d.bounds.x), Math.abs(x - (d.bounds.x + d.bounds.width)));
-      if (dist < bestDist) { bestDist = dist; best = d; }
-    }
-    return best;
-  }
+  const displayAt = (x, y) => window.displayAt(screens.displays, x, y); // zie screens.js
 
   const start = primary();
   const cat = {
@@ -89,6 +85,10 @@
     zTimer: 0,
   };
   let paused = false;
+  let stage = 'full';        // 'full' | 'hungry' | 'angry', komt uit het hoofdproces (hunger.js)
+  let explaining = null;     // lopende timers als de kat voor het eerst uitlegt hoe voeren werkt
+  let sneak = null;          // lopende icoon-grap: { steps, i, carrying, busy, x, y }
+  let bowlRect = null;       // plek van het etensbakje in het venster (null = geen bakje)
   let lastRect = { left: 0, top: 0, w: 0, h: 0, flip: false };
   let winPos = { x: NaN, y: NaN };
   let lastMoveSent = 0;
@@ -113,11 +113,17 @@
     }
   }
 
+  function stepLegs(dist) {
+    const frames = FRAMES[cat.pose];
+    cat.walkDist += dist;
+    setSprite(frames[Math.floor(cat.walkDist / CONFIG.stepDistance) % frames.length]);
+  }
+
   function setPose(pose) {
     if (cat.pose === pose) return;
     cat.pose = pose;
     cat.pulse = 1;
-    setSprite(pose === 'walk' ? WALK_FRAMES[0] : pose);
+    setSprite(FRAMES[pose] ? FRAMES[pose][0] : pose);
   }
 
   // ---------- Effecten (in venster-coördinaten, bewegen mee met de kat) ----------
@@ -133,7 +139,7 @@
     setTimeout(() => el.remove(), 2300);
   }
 
-  function bubble(text) {
+  function bubble(text, seconds = 1.6) {
     fxEl.querySelectorAll('.bubble').forEach((b) => b.remove());
     const el = document.createElement('div');
     el.className = 'bubble';
@@ -141,7 +147,8 @@
     el.style.left = `${WIN_W / 2}px`;
     el.style.top = `${Math.max(0, catTopLocal() - 34)}px`;
     fxEl.appendChild(el);
-    setTimeout(() => el.remove(), 1700);
+    el.style.animationDuration = `${seconds}s`;
+    setTimeout(() => el.remove(), seconds * 1000 + 100);
   }
 
   // ---------- Toestanden ----------
@@ -177,8 +184,76 @@
     startWalk(p.x, Math.abs(p.x - cat.x) > 400 ? CONFIG.runSpeed : CONFIG.walkSpeed * 1.4);
   }
 
+  // Honger: om en om mopperen (met het lege bakje naast zich) en naar de muis lopen.
+  const GRUMBLES = {
+    hungry: { 'Miauw...': 3, 'Ik heb honger!': 3, 'Mijn bakje is leeg...': 2, 'Brokjes?': 2 },
+    angry: { 'MIAUW!': 3, 'Grrr...': 3, 'Ik wil NU eten!': 2, 'Hssss!': 2, 'Pas op je iconen...': api.canPrank ? 1 : 0 },
+  };
+  function beHungry() {
+    if (cat.pose === stage) { chaseCursor(); return; }
+    startIdle(stage, rand(10, 18));
+    if (!explaining) bubble(pick(GRUMBLES[stage]));
+  }
+
+  function feed() {
+    api.fed();
+    if (explaining) { explaining.forEach(clearTimeout); explaining = null; } // volgende keer opnieuw uitleggen
+    stage = 'full';
+    cat.mode = 'eat';
+    cat.timer = 5;
+    setPose('eat');
+    bubble('Nom nom nom');
+  }
+
+  // De eerste keer: uitleggen wat er gaat gebeuren. Pas daarna mag hij aan de iconen zitten.
+  function explain() {
+    const lines = ['Ik heb honger!', 'Klik op mijn bakje om me te voeren', 'Doe je dat niet, dan word ik boos...'];
+    if (api.canPrank) lines.push('...en dan verschuif ik je iconen!', 'Je bestanden blijven veilig, hoor', 'Terugzetten kan via het kat-icoon');
+    const SECONDS = 3.5;
+    startIdle(stage, lines.length * SECONDS);
+    explaining = lines.map((line, i) => setTimeout(() => bubble(line, SECONDS), i * SECONDS * 1000));
+    explaining.push(setTimeout(() => { explaining = null; api.explained(); }, lines.length * SECONDS * 1000));
+  }
+
+  // ---------- Iconen verslepen: over het bureaublad naar een icoon en ermee naar de plek van een ander ----------
+  const ICON_MID = 24;                  // van de iconpositie (linksboven) naar het midden van het plaatje
+  const MOUTH = { x: 60, y: 55 };       // van de pootjes van de kat naar zijn bek
+
+  function sneakLeg() {
+    const step = sneak.steps[sneak.i];
+    const p = sneak.carrying ? step.to : step.from;
+    const x = p.x + ICON_MID, y = p.y + ICON_MID;
+    cat.dir = x >= cat.x ? 1 : -1;
+    sneak.x = x - cat.dir * MOUTH.x; // met zijn bek bij het icoon
+    sneak.y = y + MOUTH.y;
+    cat.mode = 'sneak';
+    setPose(sneak.carrying ? 'drag' : 'walk');
+  }
+
+  async function sneakArrived() {
+    const mine = sneak;
+    if (!mine.carrying) {
+      mine.carrying = true;
+      bubble(pick({ 'Hebbes!': 2, 'Hihi...': 2, 'Van mij!': 1 }));
+      sneakLeg();
+      return;
+    }
+    mine.busy = true;
+    const ok = await api.prankStep(mine.i);
+    if (cat.mode !== 'sneak' || sneak !== mine) return; // intussen opgepakt of op pauze gezet
+    mine.busy = false;
+    mine.carrying = false;
+    mine.i++;
+    if (ok && mine.i < mine.steps.length) { sneakLeg(); return; }
+    cat.vx = 0; cat.vy = 0;
+    cat.mode = 'fall'; // klaar: naar beneden springen
+    setPose('fall');
+    if (ok) bubble(pick({ 'Oeps!': 1, 'Had je maar moeten voeren!': 1 }), 2.5);
+  }
+
   function nextAction() {
     if (paused) { startIdle('sleep-curl', 9999); return; }
+    if (stage !== 'full') { beHungry(); return; }
     let choice;
     switch (cat.pose) {
       case 'walk':
@@ -220,6 +295,11 @@
     return false;
   }
 
+  function hitBowl(lx, ly) {
+    const r = bowlRect;
+    return r !== null && cat.mode === 'idle' && lx >= r.left && lx <= r.left + r.w && ly >= r.top && ly <= r.top + r.h;
+  }
+
   // De muispositie wordt zelf opgevraagd (elke frame) i.p.v. via mousemove: Windows stuurt
   // muisbewegingen niet betrouwbaar door naar een doorklikbaar venster.
   let mouseOver = false;
@@ -250,15 +330,16 @@
 
   function handleCursor() {
     if (!press) {
-      // Klikbaar maken als de muis op de kat staat, anders klikken er doorheen.
-      setMouseOver(hitTest(cursor.x - winPos.x, cursor.y - winPos.y));
+      // Klikbaar maken als de muis op de kat of het bakje staat, anders klikken er doorheen.
+      const lx = cursor.x - winPos.x, ly = cursor.y - winPos.y;
+      setMouseOver(hitBowl(lx, ly) || hitTest(lx, ly));
       return;
     }
     if (!press.dragging && Math.hypot(cursor.x - press.sx, cursor.y - press.sy) > 6) {
       press.dragging = true;
       cat.mode = 'held';
       cat.vx = 0; cat.vy = 0;
-      setPose('sit');
+      setPose('held');
       catEl.classList.add('grab');
       bubble(pick({ 'Hé!': 1, 'Mrrp?': 1, 'Zet me neer!': 1 }));
     }
@@ -270,12 +351,14 @@
         cat.vy = cat.vy * 0.5 + ((cursor.y - prevCursor.y) / dt) * 0.5;
       }
       cat.x = cursor.x;
-      cat.y = cursor.y + sizeOf('sit').h * 0.35;
+      cat.y = cursor.y + sizeOf('held').h * 0.9; // bij het nekvel vast
     }
   }
 
   window.addEventListener('mousedown', (e) => {
-    if (e.button !== 0 || !hitTest(e.clientX, e.clientY)) return;
+    if (e.button !== 0) return;
+    if (hitBowl(e.clientX, e.clientY)) { feed(); return; }
+    if (!hitTest(e.clientX, e.clientY)) return;
     press = { sx: winPos.x + e.clientX, sy: winPos.y + e.clientY, dragging: false };
   });
 
@@ -284,6 +367,7 @@
     if (press.dragging) {
       catEl.classList.remove('grab');
       cat.mode = 'fall';
+      setPose('fall');
       cat.vx = Math.max(-900, Math.min(900, cat.vx));
       cat.vy = Math.max(-900, Math.min(900, cat.vy));
     } else {
@@ -311,7 +395,7 @@
     cat.y = p.bounds.y + 150;
     cat.vx = 0; cat.vy = 0;
     cat.mode = 'fall';
-    setPose('sit');
+    setPose('fall');
   }
 
   api.onDisplaysChanged((info) => {
@@ -334,6 +418,17 @@
     if (!onScreen) dropOnPrimary();
     else if (cat.mode === 'held' || cat.mode === 'fall') { cat.mode = 'fall'; cat.vx = 0; cat.vy = 0; }
   });
+  api.onHunger((h) => {
+    stage = h.stage;
+    const calm = !paused && ['idle', 'walk', 'sleep'].includes(cat.mode);
+    if (calm && stage !== 'full' && !h.explained && !explaining) explain();
+  });
+  api.onPrank((steps) => {
+    if (paused || stage === 'full' || !['idle', 'walk', 'sleep'].includes(cat.mode)) return;
+    sneak = { steps, i: 0, carrying: false, busy: false };
+    sneakLeg();
+  });
+  api.onSay((text) => bubble(text, 2.5));
   api.onUpdateReady(() => {
     bubble('Nieuwe versie klaar!');
   });
@@ -364,8 +459,20 @@
         if (Math.abs(diff) <= step) { cat.x = cat.targetX; nextAction(); }
         else {
           cat.x += Math.sign(diff) * step;
-          cat.walkDist += step;
-          setSprite(WALK_FRAMES[Math.floor(cat.walkDist / CONFIG.stepDistance) % WALK_FRAMES.length]);
+          stepLegs(step);
+        }
+        break;
+      }
+      case 'sneak': {
+        if (sneak.busy) break;
+        const step = CONFIG.sneakSpeed * dt;
+        const dx = sneak.x - cat.x, dy = sneak.y - cat.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= step) { cat.x = sneak.x; cat.y = sneak.y; sneakArrived(); }
+        else {
+          cat.x += (dx / dist) * step;
+          cat.y += (dy / dist) * step;
+          stepLegs(step);
         }
         break;
       }
@@ -378,6 +485,15 @@
         cat.zTimer -= dt;
         if (cat.zTimer <= 0) { floatText('z'); cat.zTimer = rand(1.5, 2.6); }
         if (cat.timer <= 0) nextAction();
+        break;
+      case 'eat':
+        rot = Math.sin(t * 9) * 1.5; // happen
+        cat.timer -= dt;
+        if (cat.timer <= 0) {
+          startIdle('sit', rand(4, 8));
+          bubble(pick({ 'Lekker!': 2, 'Dankjewel!': 2, 'Prrrrr...': 1 }));
+          for (let i = 0; i < 3; i++) setTimeout(() => floatText('♥', 'heart'), i * 180);
+        }
         break;
       case 'held':
         rot = Math.max(-25, Math.min(25, cat.vx / 40));
@@ -407,7 +523,7 @@
       }
     }
 
-    if (cat.mode !== 'held' && cat.mode !== 'fall') cat.y = currentFloor();
+    if (!['held', 'fall', 'sneak'].includes(cat.mode)) cat.y = currentFloor();
 
     // Kleine "plof" bij een pose-wissel.
     cat.pulse = Math.max(0, cat.pulse - dt * 5);
@@ -425,6 +541,22 @@
       winPos = { x: wx, y: wy };
       lastMoveSent = now;
       api.moveWindow(wx, wy);
+    }
+
+    // Etensbakje: naast de kat als hij honger heeft en stilzit, of als hij eet.
+    const bowl = cat.mode === 'eat' ? 'bowl-full' : cat.mode === 'idle' && stage !== 'full' ? 'bowl-empty' : null;
+    bowlEl.hidden = !bowl;
+    bowlRect = null;
+    if (bowl) {
+      const b = sizeOf(bowl);
+      cat.dir = bowlSide(displayAt(cat.x, cat.y), cat.x, cat.dir, BOWL_X + b.w / 2);
+      bowlRect = { left: WIN_W / 2 + cat.dir * BOWL_X - b.w / 2, top: WIN_H - CONFIG.bottomPad - b.h, ...b };
+      const src = `../sprites/${bowl}.png`;
+      if (bowlEl.getAttribute('src') !== src) bowlEl.src = src;
+      bowlEl.style.width = `${b.w}px`;
+      bowlEl.style.height = `${b.h}px`;
+      bowlEl.style.left = `${bowlRect.left}px`;
+      bowlEl.style.top = `${bowlRect.top}px`;
     }
 
     // Kat tekenen: onderaan in het midden van het venster.

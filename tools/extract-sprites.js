@@ -26,6 +26,46 @@ const WALK_SHEET = {
   prefix: 'walk',
 };
 
+// Losse plaatjes uit PixelLab (al transparant): alleen de lege rand eraf.
+const PIXELLAB_POSES = ['held', 'fall', 'hungry', 'angry', 'eat', 'bowl-empty', 'bowl-full'];
+
+// Het vak waar de zichtbare pixels in zitten.
+function alphaBox(img) {
+  const { width, height, data } = img.bitmap;
+  let minX = width, maxX = 0, minY = height, maxY = 0;
+  img.scan(0, 0, width, height, (x, y, idx) => {
+    if (data[idx + 3] > 128) {
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+    }
+  });
+  return { minX, maxX, minY, maxY };
+}
+
+// Alleen het gele papiertje (met zwart randje) uit drag.png.
+function cutPaper(img) {
+  const X = 219, Y = 148, W = 37, H = 34;
+  const out = img.clone().crop(X, Y, W, H);
+  const d = out.bitmap.data;
+  out.scan(0, 0, W, H, (x, y, i) => {
+    const yellow = d[i] > 150 && d[i + 2] < 90;
+    const black = d[i] < 60 && d[i + 1] < 60 && d[i + 2] < 60;
+    if (!yellow && !black) d[i + 3] = 0;
+  });
+  return out;
+}
+
+// Loopframe met het papiertje onder de bek. Links en rechts evenveel extra ruimte, zodat de kat gecentreerd blijft.
+function withPaper(frame, paper) {
+  const PAD = 16, CHIN_X = 232;
+  const { width, height, data } = frame.bitmap;
+  let chin = Math.floor(height * 0.45); // ter hoogte van de snuit; van daaruit omlaag tot onder de kin
+  while (chin < height && data[(chin * width + CHIN_X) * 4 + 3] > 128) chin++;
+  const out = new Jimp(width + 2 * PAD, height, 0x00000000);
+  out.composite(frame, PAD, 0);
+  out.composite(paper, PAD + CHIN_X - 14, chin - 4);
+  return out;
+}
+
 // Zoekt alle figuren in een afbeelding. Geeft per figuur een bounding box + label-map terug.
 async function findFigures(file) {
   const img = await Jimp.read(path.join(ROOT, file));
@@ -134,6 +174,14 @@ function drawFigure(src, fig, canvasW, canvasH, offX, offY) {
     console.log(`${name}.png  ${w}x${h}`);
   }
 
+  // --- Losse PixelLab-poses ---
+  for (const name of PIXELLAB_POSES) {
+    const img = await Jimp.read(path.join(ROOT, 'pixellab', `${name}.png`));
+    const b = alphaBox(img);
+    await img.crop(b.minX, b.minY, b.maxX - b.minX + 1, b.maxY - b.minY + 1).writeAsync(path.join(OUT_DIR, `${name}.png`));
+    console.log(`${name}.png`);
+  }
+
   // --- Loopframes: vakjes uitknippen, horizontaal laten staan (PixelLab houdt de neus op dezelfde plek),
   // maar elk frame met het laagste pootje op dezelfde vloerlijn zetten, zodat de kat niet zweeft.
   const sheet = await Jimp.read(path.join(ROOT, WALK_SHEET.file));
@@ -142,24 +190,20 @@ function drawFigure(src, fig, canvasW, canvasH, offX, offY) {
   const cells = [];
   for (let k = 0; k < WALK_SHEET.frames; k++) {
     const cell = sheet.clone().crop((k % cols) * C, Math.floor(k / cols) * C, C, C);
-    let minX = C, maxX = 0, minY = C, maxY = 0;
-    cell.scan(0, 0, C, C, (x, y, idx) => {
-      if (cell.bitmap.data[idx + 3] > 128) {
-        minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
-      }
-    });
-    cells.push({ cell, minX, maxX, minY, maxY });
+    cells.push({ cell, ...alphaBox(cell) });
   }
   // Gezamenlijk canvas: breedte = alle frames samen, hoogte = hoogste frame, pootjes onderaan.
   const left = Math.min(...cells.map((c) => c.minX));
   const right = Math.max(...cells.map((c) => c.maxX));
   const height = Math.max(...cells.map((c) => c.maxY - c.minY + 1));
   const cw = right - left + 1;
+  const paper = cutPaper(await Jimp.read(path.join(ROOT, 'pixellab', 'drag.png')));
   for (let k = 0; k < cells.length; k++) {
     const c = cells[k];
     const out = new Jimp(cw, height, 0x00000000);
     out.composite(c.cell, -left, height - 1 - c.maxY);
     await out.writeAsync(path.join(OUT_DIR, `${WALK_SHEET.prefix}-${k}.png`));
+    await withPaper(out, paper).writeAsync(path.join(OUT_DIR, `drag-${k}.png`));
     console.log(`${WALK_SHEET.prefix}-${k}.png  ${cw}x${height}`);
   }
 })();

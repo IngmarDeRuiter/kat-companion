@@ -34,7 +34,7 @@ Repo (publiek): https://github.com/IngmarDeRuiter/kat-companion
 - **Vloer**: onderkant van de `workArea` (= bovenkant taakbalk) van het scherm onder de kat (`displayAt`). Lopen blijft binnen het huidige scherm; alleen slepen/gooien verplaatst hem naar een ander scherm.
 - **Muis**: Windows stuurt muisbewegingen NIET door naar een venster met `setIgnoreMouseEvents(true, { forward: true })` (getest), dus de renderer vraagt elke frame `get-cursor` (`screen.getCursorScreenPoint`) op. Staat de cursor op een niet-transparante pixel van de sprite (alfa-hittest), dan wordt klik-door uitgezet via `set-ignore-mouse`. Alfamaskers komen uit het hoofdproces (`get-sprite-masks`), omdat canvas `getImageData` op file://-afbeeldingen niet betrouwbaar werkt.
 - **Slepen**: `mousedown` komt binnen via de DOM; daarna volgt de kat de gepolde cursorpositie (werkt over schermgrenzen heen). Bij loslaten: modus `fall` met gooi-snelheid, stuitert tegen de buitenranden van alle schermen.
-- **Modi**: `walk`, `idle` (sit/sit-bowtie/loaf), `sleep` (sleep-curl/sleep-stretch), `held`, `fall`. Overgangen in `nextAction()` met gewogen kansen.
+- **Modi**: `walk`, `idle` (sit/sit-bowtie/loaf/hungry/angry), `sleep` (sleep-curl/sleep-stretch), `eat`, `held`, `fall`. Overgangen in `nextAction()` met gewogen kansen.
 - **Loopanimatie**: volgend frame per `CONFIG.stepDistance` px afgelegd, dus sneller lopen = snellere pootjes.
 - **Kijkrichting/schaal**: `SPRITES` geeft per sprite de natuurlijke kijkrichting (1 rechts, -1 links, 0 vooruit) en een schaalcorrectie (`mul`; de loopframes zijn gemaakt van `stand.png` op factor 0.536, daarom 1.87). Spiegelen met `scale(-1, 1)`.
 - **Na slaapstand** (bug 2026-12-07: kat niet meer op te pakken): het hoofdproces luistert naar `powerMonitor` `resume`/`unlock-screen` en stuurt na 0,5/2/5 s `resync`: klik-door weer aan, `alwaysOnTop` opnieuw, renderer vergeet hover/drag/vensterpositie. Vangnetten: `move-window` wordt minstens elke seconde gestuurd, en een `get-cursor`-verzoek dat na 1 s geen antwoord heeft wordt opnieuw gedaan. Echte slaapstand is niet getest, alleen een nagebootste `resync`.
@@ -65,20 +65,41 @@ Kan wel, Electron werkt ook op macOS. Aandachtspunten:
 - **Auto-updates op macOS werken alleen met een ondertekende app**, dus ook pas met dat account.
 - **Code-aanpassingen (klein):** vloer = boven het Dock (`workArea` werkt al zo), tray-icoon → menubalk (16 px template-icoon), "Starten met Windows" → "Starten bij inloggen" (`setLoginItemSettings` werkt ook op macOS, maar zonder `PORTABLE_EXECUTABLE_FILE`/args-logica), `alwaysOnTop`-niveau en verbergen uit het Dock (`app.dock.hide()`) controleren.
 
+## Voeren (besloten 2026-12-08, gebouwd 2026-12-10, nog niet gereleaset)
+
+Zo gebouwd:
+- `hunger.js`: hongerklok (30 min honger, 45 boos, vanaf 50 min elke 5 min een grap). Stand in `userData/hunger.json`, elke minuut en bij afsluiten opgeslagen. Het hoofdproces stuurt elke 10 s `hunger` naar de renderer. Tijdens pauze loopt de klok door, maar geen grappen.
+- `icons.js` + `icons.ps1`: iconposities via Explorer (COM `IFolderView`, in PowerShell). Drie iconen wisselen onderling van plek. De allereerste plek komt in `userData/icons.json` vóór er iets verschuift; tray → "Iconen terugzetten". Staat "automatisch schikken" aan, dan doet hij niets. Alleen Windows. `icons.ps1` staat in `asarUnpack`, want PowerShell kan niet in `app.asar` kijken.
+- **Wandeling (2026-12-10)**: `icons.plan()` kiest de iconen, de renderer krijgt de plekken (`prank`, omgerekend naar DIP) en loopt er in modus `sneak` heen. Bij elk afgeleverd icoon vraagt hij `prank-step`; pas dan verwisselt het hoofdproces twee iconen. Kat oppakken = grap afgebroken. Na afloop valt hij terug op de taakbalk.
+- `drag-0`..`drag-7`: loopframes met het papiertje uit `pixellab/drag.png` aan de bek, gemaakt door `npm run sprites`.
+- `renderer/cat.js`: bakje verschijnt als de kat honger heeft en stilzit (`bowlRect`, `hitBowl`); erop klikken = `feed()`. Geen grap voordat `explain()` helemaal is afgespeeld.
+- Verschuiven en terugzetten met toestemming getest op het echte bureaublad (2026-12-10): 3 iconen gewisseld, daarna alles exact terug. Opnieuw testen op het echte bureaublad: eerst vragen.
+- Schermschaal getest met `--force-device-scale-factor` 1, 1.25 en 1.5 (2026-12-10): bek hooguit 3 px van het midden van het icoon. Een echte Windows-schaal, of twee schermen met verschillende schaal, is niet getest.
+
+Oorspronkelijke afspraken:
+
+Idee: de kat moet gevoerd worden. Doe je dat niet, dan wordt hij boos en zet hij de iconen op het bureaublad door elkaar.
+
+- **Grap = iconen verschuiven (optie B).** Bestanden blijven waar ze zijn; alleen hun positie op het bureaublad verandert. Niets verplaatsen naar andere mappen, nooit verwijderen. Oude posities bewaren zodat "terugzetten" kan. Technisch lastig (Windows bewaart iconposities in Explorer, niet in bestanden): eerst uitzoeken en testen.
+- **De kat legt het zelf uit**: bij de eerste keer via tekstballonnen wat er gaat gebeuren. Vocabulaire mag uitgebreid worden (honger, boos, blij na eten, uitleg).
+- **Opbouw**: 30 min na de laatste keer voeren honger (miauwen, naar de muis lopen) → 15 min later boos (andere pose, mopperen) → daarna pas iconen verschuiven, een paar per keer.
+- **Voeren**: etensbakje naast de kat, erop klikken. (Bevestigd 2026-12-08.)
+- **Tijd tellen** (bevestigd 2026-12-08): slaapstand telt mee, pc uit (kat afgesloten) niet. Uitvoering: tijdens het draaien met de echte klok rekenen (dan telt slaapstand vanzelf mee); bij afsluiten de verstreken hongertijd opslaan (bv. in `app.getPath("userData")`) en bij opstarten daar verder tellen, zonder de tijd dat de pc uit stond.
+- **Sprites** (maakt Ingmar in PixelLab, Claude levert de prompts): hongerig, eten (animatie), boos, etensbakje, kat die iets meesleept.
+- **Tests**: Ingmar wil tests voor het geheel. `node --test` (ingebouwd, geen extra dependencies). Logica die het kan hebben afsplitsen in losse modules (honger-timer/stadia, schermlogica, iconposities opslaan/terugzetten); bestandsacties alleen in tijdelijke testmappen, nooit op het echte bureaublad.
+
 ## Gewenste sprites (notulen 2026-12-07)
 
 1. ~~8 natuurlijke loopframes~~ → **klaar** (2026-12-07, via PixelLab).
-2. Frame voor oppakken → `pixellab/held.png` gemaakt (2026-12-09), nog niet gekoppeld; code gebruikt nog `setPose('sit')` in modus `held`.
-3. Frame voor weggooien/vallen → `pixellab/fall.png` gemaakt (2026-12-09), nog niet gekoppeld; code gebruikt nog de zit-pose in modus `fall`.
+2. Frame voor oppakken → **klaar** (`held`, 2026-12-10).
+3. Frame voor weggooien/vallen → **klaar** (`fall`, 2026-12-10).
 
 ### Plaatjes voor voeren en slepen (2026-12-09)
 
-Gemaakt in PixelLab, staan in `pixellab/` (256×256, transparant, kijken naar rechts). Nog **niet** in `sprites/` en niet in `SPRITES`/`cat.js`.
+Gemaakt in PixelLab, staan in `pixellab/` (256×256, transparant, kijken naar rechts). `npm run sprites` snijdt de lege rand eraf en zet ze in `sprites/` (`hungry-wizard` wordt niet gebruikt).
 
-- Klaar: `eat.png`, `angry.png`, `held.png`, `fall.png`, `drag.png`, plus extraatje `hungry-wizard.png` (zittende kat met tovenaarshoed en cape).
-- `drag.png`: het witte papiertje is door "Remove background" weggehaald; alleen een donker randje bij de bek is over. Opnieuw maken met een lichtgekleurd (niet wit) papiertje.
-- `hungry.png`: gemaakt op Ingmars eerste PixelLab-account, nog niet gedownload.
-- Nog te maken: `bowl-full.png`, `bowl-empty.png` (prompt zonder basistekst, wel met referentie).
+- Klaar: `eat.png`, `angry.png`, `held.png`, `fall.png`, `drag.png` (geel papiertje), `hungry.png` (lopend, miauwend), `bowl-full.png` en `bowl-empty.png` (128×128), plus extraatje `hungry-wizard.png` (zittende kat met tovenaarshoed en cape).
+- **Goedkoop (2026-12-10): Pixen kost 1 generatie** i.p.v. 10. Nieuwe losse voorwerpen: Create image → Pixen. Nieuwe katpose: Edit image → Pixen, met een bestaande kat uit de galerij ("Pick from gallery") en "Keep ... exactly the same" in de instructie. Alleen Pro gebruiken als dat niet lukt.
 
 ### Werkwijze PixelLab (werkt, gebruikt voor de loopanimatie)
 
@@ -114,7 +135,7 @@ Gemini/ChatGPT kunnen geen goede loopcyclus maken (8× bijna dezelfde kat, poten
 
 ## Testen
 
-Geen automatische tests. Handmatig: `npm start` en kijken. Let op: `timeout npx electron .` stopt alleen npx; Electron blijft draaien. Opruimen met `taskkill /IM electron.exe /F`.
+`npm test` (`node --test`, map `test/`): hongerklok, iconen (nep-bureaublad) en schermlogica (`renderer/screens.js`). De rest handmatig: `npm start` en kijken. **Pas op: na 50 min zonder voeren verschuift ook de dev-versie echte iconen.** Let op: `timeout npx electron .` stopt alleen npx; Electron blijft draaien. Opruimen met `taskkill /IM electron.exe /F`.
 
 ## Conventies
 

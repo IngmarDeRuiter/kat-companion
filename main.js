@@ -3,6 +3,8 @@ const { app, BrowserWindow, screen, ipcMain, Tray, Menu, nativeImage, powerMonit
 const path = require('path');
 const fs = require('fs');
 const { autoUpdater } = require('electron-updater');
+const { Hunger } = require('./hunger');
+const icons = require('./icons');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -110,6 +112,7 @@ function buildTrayMenu() {
       checked: login,
       click: (item) => app.setLoginItemSettings({ ...loginOptions(), openAtLogin: item.checked }),
     },
+    ...(process.platform === 'win32' ? [{ label: 'Iconen terugzetten', click: restoreIcons }] : []),
     { type: 'separator' },
     updateStatus === 'ready'
       ? { label: 'Update installeren en herstarten', click: () => autoUpdater.quitAndInstall() }
@@ -183,7 +186,65 @@ function setupAutoUpdates() {
   setInterval(checkForUpdates, 4 * 60 * 60 * 1000);       // en daarna elke 4 uur
 }
 
+// ---------- Voeren (zie hunger.js en icons.js) ----------
+const ICONS_FILE = path.join(app.getPath('userData'), 'icons.json');
+let hunger = null;
+let prankSteps = [];
+let iconJob = Promise.resolve(); // grap en terugzetten nooit tegelijk
+
+function send(channel, ...args) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, ...args);
+}
+
+function pushHunger() {
+  send('hunger', { stage: hunger.stage, explained: hunger.explained });
+}
+
+function setupHunger() {
+  hunger = new Hunger(path.join(app.getPath('userData'), 'hunger.json'));
+  setInterval(() => {
+    pushHunger();
+    if (process.platform === 'win32' && !paused && hunger.prankDue()) prankIcons();
+  }, 10 * 1000);
+  setInterval(() => hunger.save(), 60 * 1000); // Windows sluit af zonder before-quit
+  app.on('before-quit', () => hunger.save());
+}
+
+// De kat loopt zelf naar de iconen; pas als hij aankomt vraagt de renderer om de stap uit te voeren ('prank-step').
+function prankIcons() {
+  hunger.lastPrank = Date.now();
+  iconJob = iconJob.then(() => icons.plan()).then(
+    ({ origin, steps }) => {
+      prankSteps = steps;
+      const toScreen = (p) => screen.screenToDipPoint({ x: p.x + origin.x, y: p.y + origin.y });
+      if (steps.length) send('prank', steps.map(({ from, to }) => ({ from: toScreen(from), to: toScreen(to) })));
+    },
+    (err) => console.error('Iconen opvragen mislukt:', err.message),
+  );
+}
+
+function restoreIcons() {
+  prankSteps = []; // een grap die nog bezig is niet afmaken
+  iconJob = iconJob.then(() => icons.restore(ICONS_FILE)).then(
+    (moved) => send('say', moved ? 'Alles staat weer op zijn plek' : 'Ik heb niks verschoven!'),
+    (err) => { console.error('Iconen terugzetten mislukt:', err.message); send('say', 'Terugzetten lukte niet...'); },
+  );
+}
+
 // ---------- IPC ----------
+ipcMain.on('fed', () => { hunger.feed(); pushHunger(); });
+ipcMain.handle('prank-step', (_e, i) => {
+  const step = prankSteps[i];
+  if (!step) return false;
+  const job = iconJob.then(() => icons.doStep(ICONS_FILE, step)).then(
+    () => true,
+    (err) => { console.error('Iconen verschuiven mislukt:', err.message); return false; },
+  );
+  iconJob = job;
+  return job;
+});
+ipcMain.on('explained', () => hunger.markExplained());
+
 ipcMain.on('set-ignore-mouse', (_e, ignore) => {
   if (!win || win.isDestroyed()) return;
   if (ignore) win.setIgnoreMouseEvents(true, { forward: true });
@@ -220,6 +281,7 @@ app.whenReady().then(() => {
   if (IS_MAC) app.dock.hide(); // alleen de kat en het menubalk-icoon, geen Dock-icoon
   createWindow();
   createTray();
+  setupHunger();
   setupAutoUpdates();
   screen.on('display-metrics-changed', sendDisplays);
   screen.on('display-added', sendDisplays);

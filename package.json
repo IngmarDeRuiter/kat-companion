@@ -5,6 +5,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "test": "node --test",
     "sprites": "node tools/extract-sprites.js",
     "dist": "electron-builder --win nsis --publish never",
     "dist:mac": "electron-builder --mac dmg --publish never",
@@ -26,9 +27,15 @@
     "files": [
       "main.js",
       "preload.js",
+      "hunger.js",
+      "icons.js",
+      "icons.ps1",
       "renderer/**",
       "sprites/**",
       "package.json"
+    ],
+    "asarUnpack": [
+      "icons.ps1"
     ],
     "directories": {
       "output": "dist",

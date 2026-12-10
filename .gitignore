@@ -11,3 +11,6 @@ Gemini_Generated_Image_r1s3dpr1s3dpr1s3.jfif
 
 # Lokale Claude-instellingen
 .claude/settings.local.json
+
+# Lokaal hulpprogramma (RTK)
+tools/rtk/

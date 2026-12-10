@@ -6,6 +6,13 @@ contextBridge.exposeInMainWorld('catApi', {
   getInit: () => ipcRenderer.invoke('get-init'),
   getSpriteMasks: (names) => ipcRenderer.invoke('get-sprite-masks', names),
   getCursor: () => ipcRenderer.invoke('get-cursor'),
+  canPrank: process.platform === 'win32', // iconen verschuiven kan alleen op Windows
+  fed: () => ipcRenderer.send('fed'),
+  explained: () => ipcRenderer.send('explained'),
+  onHunger: (cb) => ipcRenderer.on('hunger', (_e, h) => cb(h)),
+  onPrank: (cb) => ipcRenderer.on('prank', (_e, steps) => cb(steps)),
+  prankStep: (i) => ipcRenderer.invoke('prank-step', i),
+  onSay: (cb) => ipcRenderer.on('say', (_e, text) => cb(text)),
   onDisplaysChanged: (cb) => ipcRenderer.on('displays-changed', (_e, info) => cb(info)),
   onResync: (cb) => ipcRenderer.on('resync', (_e, info) => cb(info)),
   onUpdateReady: (cb) => ipcRenderer.on('update-ready', (_e, version) => cb(version)),
