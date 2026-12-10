@@ -68,8 +68,17 @@ Kan wel, Electron werkt ook op macOS. Aandachtspunten:
 ## Gewenste sprites (notulen 2026-12-07)
 
 1. ~~8 natuurlijke loopframes~~ → **klaar** (2026-12-07, via PixelLab).
-2. Frame voor oppakken → nu `setPose('sit')` in modus `held`.
-3. Frame voor weggooien/vallen → nu zit-pose in modus `fall`.
+2. Frame voor oppakken → `pixellab/held.png` gemaakt (2026-12-09), nog niet gekoppeld; code gebruikt nog `setPose('sit')` in modus `held`.
+3. Frame voor weggooien/vallen → `pixellab/fall.png` gemaakt (2026-12-09), nog niet gekoppeld; code gebruikt nog de zit-pose in modus `fall`.
+
+### Plaatjes voor voeren en slepen (2026-12-09)
+
+Gemaakt in PixelLab, staan in `pixellab/` (256×256, transparant, kijken naar rechts). Nog **niet** in `sprites/` en niet in `SPRITES`/`cat.js`.
+
+- Klaar: `eat.png`, `angry.png`, `held.png`, `fall.png`, `drag.png`, plus extraatje `hungry-wizard.png` (zittende kat met tovenaarshoed en cape).
+- `drag.png`: het witte papiertje is door "Remove background" weggehaald; alleen een donker randje bij de bek is over. Opnieuw maken met een lichtgekleurd (niet wit) papiertje.
+- `hungry.png`: gemaakt op Ingmars eerste PixelLab-account, nog niet gedownload.
+- Nog te maken: `bowl-full.png`, `bowl-empty.png` (prompt zonder basistekst, wel met referentie).
 
 ### Werkwijze PixelLab (werkt, gebruikt voor de loopanimatie)
 
@@ -79,6 +88,15 @@ Gemini/ChatGPT kunnen geen goede loopcyclus maken (8× bijna dezelfde kat, poten
 - Beschrijving: *slow relaxed walk cycle to the right, legs clearly alternating, head and tail steady*; 8 frames; Remove background aan; Direction East; Camera Side.
 - Resultaat is een 3×3 raster van 256 px (9 frames, laatste = eerste). Downloaden als PNG naar `pixellab/`.
 - Duurt ±2 minuten.
+
+### Werkwijze PixelLab voor losse poses (2026-12-09)
+
+- Creator → Create image → **Pro** (Pixen en Pro Flash hebben geen referentieafbeeldingen; Pro Flash max 128 px). 256×256, Remove background aan.
+- Reference images: `pixellab/referentie-256.png`, bij "How should this image be used?": *This is the cat to draw: keep its style, colors and proportions*.
+- Prompt = basistekst + pose: *Same cat, same pixel art style, colors and proportions as the reference image. Three-quarter view: body seen from the side, head turned slightly towards the viewer, facing RIGHT. Same size as the reference. No shadow, no floor, no text, nothing else in the image.*
+- **Kosten: 10 generaties per plaatje; gratis account = 40 per dag, dus 4 plaatjes per dag.** Bij de limiet verschijnt "Daily Free Limit Reached" en verdwijnt de wachtrij zonder melding.
+- Valkuilen: het beschrijvingsveld bevat al "cute wizard character" (eerst alles selecteren en vervangen); wit in het plaatje wordt door Remove background weggehaald; Chrome blokkeert na de eerste download verdere downloads van pixellab.ai tot je ze toestaat. Downloads komen binnen als `~/Downloads/pixellab-<prompt>-<nummer>.png`, hernoemen naar de juiste naam.
+- Duurt ±2,5 minuut per plaatje.
 
 ### Voorkeuren voor nieuwe plaatjes (van Ingmar)
 
