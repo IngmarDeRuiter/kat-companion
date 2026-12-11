@@ -14,7 +14,6 @@ contextBridge.exposeInMainWorld('catApi', {
   prankStep: (i) => ipcRenderer.invoke('prank-step', i),
   onSay: (cb) => ipcRenderer.on('say', (_e, text) => cb(text)),
   onDisplaysChanged: (cb) => ipcRenderer.on('displays-changed', (_e, info) => cb(info)),
-  onResync: (cb) => ipcRenderer.on('resync', (_e, info) => cb(info)),
   onUpdateReady: (cb) => ipcRenderer.on('update-ready', (_e, version) => cb(version)),
   onPaused: (cb) => ipcRenderer.on('set-paused', (_e, paused) => cb(paused)),
   onCallCat: (cb) => ipcRenderer.on('call-cat', () => cb()),

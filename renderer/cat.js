@@ -84,7 +84,7 @@
     pulse: 0,
     zTimer: 0,
   };
-  let paused = false;
+  let paused = init.paused;
   let stage = 'full';        // 'full' | 'hungry' | 'angry', komt uit het hoofdproces (hunger.js)
   let explaining = null;     // lopende timers als de kat voor het eerst uitlegt hoe voeren werkt
   let sneak = null;          // lopende icoon-grap: { steps, i, carrying, busy, x, y }
@@ -404,20 +404,6 @@
     if (!onScreen) dropOnPrimary();
     else if (cat.mode !== 'held') { cat.mode = 'fall'; cat.vx = 0; cat.vy = 0; }
   });
-  // Na slaapstand/ontgrendelen: alles wat we "onthouden" hebben weggooien en opnieuw instellen,
-  // want Windows kan de vensterpositie en de klik-door-stand intussen veranderd hebben.
-  api.onResync((info) => {
-    screens = info;
-    press = null;
-    cursorPending = 0;
-    prevCursor = null;
-    mouseOver = false; // hoofdproces heeft klik-door net weer aangezet
-    catEl.classList.remove('hover', 'grab');
-    winPos = { x: NaN, y: NaN }; // dwingt een nieuwe move-window af
-    const onScreen = screens.displays.some((d) => inX(d, cat.x));
-    if (!onScreen) dropOnPrimary();
-    else if (cat.mode === 'held' || cat.mode === 'fall') { cat.mode = 'fall'; cat.vx = 0; cat.vy = 0; }
-  });
   api.onHunger((h) => {
     stage = h.stage;
     const calm = !paused && ['idle', 'walk', 'sleep'].includes(cat.mode);
@@ -446,6 +432,7 @@
   let prev = performance.now();
   let t = 0;
   function frame(now) {
+    requestAnimationFrame(frame); // bovenaan: een fout in één frame mag de kat niet voorgoed stilzetten
     const dt = Math.min(0.05, (now - prev) / 1000);
     prev = now;
     t += dt;
@@ -574,11 +561,9 @@
       `scale(${flip ? -1 : 1}, ${squash * breathe})`;
 
     pollCursor();
-
-    requestAnimationFrame(frame);
   }
 
-  setPose('sit');
-  bubble('Hoi!');
+  if (paused) startIdle('sleep-curl', 9999);
+  else { setPose('sit'); bubble('Hoi!'); }
   requestAnimationFrame(frame);
 })();

@@ -67,29 +67,34 @@ function createWindow() {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true, { forward: true });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-
-  // Windows haalt de taakbalk soms naar voren; regelmatig opnieuw bovenop zetten.
-  setInterval(() => {
-    if (win && !win.isDestroyed()) win.setAlwaysOnTop(true, 'screen-saver');
-  }, 3000);
 }
 
 function sendDisplays() {
-  if (win && !win.isDestroyed()) win.webContents.send('displays-changed', displaysInfo());
+  const info = displaysInfo();
+  if (!info.displays.length) return; // tijdens slaapstand kan er even geen scherm zijn
+  if (win && !win.isDestroyed()) win.webContents.send('displays-changed', info);
 }
 
-// Na slaapstand of ontgrendelen kan Windows de vensterstand veranderd hebben. Alles opnieuw zetten
-// en de renderer laten vergeten wat hij dacht te weten (zie onResync in cat.js).
-function resync() {
-  if (!win || win.isDestroyed()) return;
-  win.setIgnoreMouseEvents(true, { forward: true });
-  win.setAlwaysOnTop(true, 'screen-saver');
-  win.webContents.send('resync', displaysInfo());
+// Na slaapstand of ontgrendelen kan het venster of de renderer vastzitten (kat niet meer klikbaar).
+// Daarom krijgt de kat een heel nieuw venster.
+let wakeTimer = null;
+function reviveAfterWake() {
+  clearTimeout(wakeTimer);
+  wakeTimer = setTimeout(() => {
+    if (!screen.getAllDisplays().length) return reviveAfterWake();
+    const old = win;
+    createWindow(); // eerst het nieuwe: zonder vensters sluit de app af
+    old.destroy();
+  }, 2000); // schermen hebben na het ontwaken even nodig
 }
 
-function resyncAfterWake() {
-  // Schermen hebben na het ontwaken even nodig; daarom een paar keer.
-  for (const ms of [500, 2000, 5000]) setTimeout(resync, ms);
+// Elke 3 seconden: weer bovenop zetten, want Windows haalt de taakbalk soms naar voren.
+// Duurde het veel langer, dan heeft de pc geslapen (vangnet als 'resume' niet binnenkomt).
+let lastTick = Date.now();
+function tick() {
+  if (Date.now() - lastTick > 30 * 1000) reviveAfterWake();
+  lastTick = Date.now();
+  if (win && !win.isDestroyed()) win.setAlwaysOnTop(true, 'screen-saver');
 }
 
 function buildTrayMenu() {
@@ -258,7 +263,7 @@ ipcMain.on('move-window', (_e, x, y) => {
   win.setBounds({ x: Math.round(x), y: Math.round(y), width: WIN_W, height: WIN_H });
 });
 
-ipcMain.handle('get-init', () => ({ ...displaysInfo(), winW: WIN_W, winH: WIN_H }));
+ipcMain.handle('get-init', () => ({ ...displaysInfo(), paused, winW: WIN_W, winH: WIN_H }));
 
 ipcMain.handle('get-cursor', () => screen.getCursorScreenPoint());
 
@@ -280,14 +285,15 @@ ipcMain.handle('get-sprite-masks', (_e, names) => {
 app.whenReady().then(() => {
   if (IS_MAC) app.dock.hide(); // alleen de kat en het menubalk-icoon, geen Dock-icoon
   createWindow();
+  setInterval(tick, 3000);
   createTray();
   setupHunger();
   setupAutoUpdates();
   screen.on('display-metrics-changed', sendDisplays);
   screen.on('display-added', sendDisplays);
   screen.on('display-removed', sendDisplays);
-  powerMonitor.on('resume', resyncAfterWake);
-  powerMonitor.on('unlock-screen', resyncAfterWake);
+  powerMonitor.on('resume', reviveAfterWake);
+  powerMonitor.on('unlock-screen', reviveAfterWake);
 });
 
 app.on('window-all-closed', () => app.quit());
