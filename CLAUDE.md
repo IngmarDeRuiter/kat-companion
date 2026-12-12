@@ -27,6 +27,7 @@ Repo (publiek): https://github.com/IngmarDeRuiter/kat-companion
 - `renderer/cat.js` — al het gedrag: state machine + animatielus.
 - `renderer/style.css` — tekstballonnen, hartjes, zzz.
 - `build/icon.png` — app-icoon voor de .exe.
+- `name.js` + `name-preload.js` + `renderer/name.html`/`name.js` — naam van de kat (zie hieronder).
 
 ## Hoe het werkt
 
@@ -40,6 +41,13 @@ Repo (publiek): https://github.com/IngmarDeRuiter/kat-companion
 - **Na slaapstand** (bug: kat niet meer op te pakken): bij `powerMonitor` `resume`/`unlock-screen`, of als de 3-secondentimer >30 s stilstond, maakt het hoofdproces na 2 s een heel nieuw venster (`reviveAfterWake`). De kat begint dan weer op het hoofdscherm. De oude aanpak (`resync`, 2026-12-07) hielp niet: was de schermlijst even leeg, dan crashte `frame()` en stopte de animatielus voorgoed (nagebootst 2026-12-11). Lege lijsten worden nu genegeerd en `frame()` plant zichzelf eerst opnieuw in. Echte slaapstand is nog niet getest.
 - **Sprites laden in de .exe**: via `fs.readFileSync` + `nativeImage.createFromBuffer`, omdat dat binnen `app.asar` werkt.
 - **Starten met Windows**: geïnstalleerd gewoon het .exe-pad; bij een (oude) portable .exe `PORTABLE_EXECUTABLE_FILE`; in dev krijgt electron.exe het app-pad als argument (`loginOptions()` in `main.js`).
+
+## Naam (gebouwd 2026-12-12, nog niet gereleaset)
+
+- Tray → "Naam geven..." (daarna "Naam: X (wijzigen...)") opent een klein venster met een invoerveld. Enter = opslaan, Escape = annuleren, leeg = geen naam.
+- Opgeslagen in `userData/name.json` (`name.js`: opschonen, max 30 tekens). Het hoofdproces stuurt `name` naar de renderer; de kat zegt "Ik heet nu X!" en de tray-tooltip wordt de naam.
+- Staat de muis op de kat (alfa-hittest, `overCat` in `cat.js`) of wordt hij vastgehouden, dan staat er een naamkaartje (`#nametag`) boven zijn kop. Niet tegelijk met een tekstballon.
+- macOS: geen Dock-icoon, dus `app.focus({ steal: true })` om het venster naar voren te halen. Getest onder Linux (Xvfb); op Windows en Mac zelf nog niet.
 
 ## Automatische updates (gebouwd 2026-12-07)
 
@@ -135,7 +143,7 @@ Gemini/ChatGPT kunnen geen goede loopcyclus maken (8× bijna dezelfde kat, poten
 
 ## Testen
 
-`npm test` (`node --test`, map `test/`): hongerklok, iconen (nep-bureaublad) en schermlogica (`renderer/screens.js`). De rest handmatig: `npm start` en kijken. **Pas op: na 50 min zonder voeren verschuift ook de dev-versie echte iconen.** Let op: `timeout npx electron .` stopt alleen npx; Electron blijft draaien. Opruimen met `taskkill /IM electron.exe /F`.
+`npm test` (`node --test`, map `test/`): hongerklok, naam, iconen (nep-bureaublad) en schermlogica (`renderer/screens.js`). De rest handmatig: `npm start` en kijken. **Pas op: na 50 min zonder voeren verschuift ook de dev-versie echte iconen.** Let op: `timeout npx electron .` stopt alleen npx; Electron blijft draaien. Opruimen met `taskkill /IM electron.exe /F`.
 
 ## Conventies
 

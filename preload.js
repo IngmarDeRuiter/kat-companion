@@ -16,5 +16,6 @@ contextBridge.exposeInMainWorld('catApi', {
   onDisplaysChanged: (cb) => ipcRenderer.on('displays-changed', (_e, info) => cb(info)),
   onUpdateReady: (cb) => ipcRenderer.on('update-ready', (_e, version) => cb(version)),
   onPaused: (cb) => ipcRenderer.on('set-paused', (_e, paused) => cb(paused)),
+  onName: (cb) => ipcRenderer.on('name', (_e, name) => cb(name)),
   onCallCat: (cb) => ipcRenderer.on('call-cat', () => cb()),
 });

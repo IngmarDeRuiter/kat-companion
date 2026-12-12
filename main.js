@@ -5,6 +5,7 @@ const fs = require('fs');
 const { autoUpdater } = require('electron-updater');
 const { Hunger } = require('./hunger');
 const icons = require('./icons');
+const { loadName, saveName } = require('./name');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -15,6 +16,7 @@ const WIN_W = 320;
 const WIN_H = 280;
 
 let win = null;
+let nameWin = null;
 let tray = null;
 let paused = false;
 let updateStatus = null; // null | 'checking' | 'downloading' | 'ready' | 'available' (alleen macOS) | 'none' | 'error'
@@ -110,6 +112,7 @@ function buildTrayMenu() {
         tray.setContextMenu(buildTrayMenu());
       },
     },
+    { label: catName ? `Naam: ${catName} (wijzigen...)` : 'Naam geven...', click: openNameWindow },
     { label: 'Naar het hoofdscherm roepen', click: () => win.webContents.send('call-cat') },
     {
       label: IS_MAC ? 'Starten bij inloggen' : 'Starten met Windows',
@@ -139,7 +142,7 @@ function buildTrayMenu() {
 
 function createTray() {
   tray = new Tray(loadSprite('sit').resize({ height: 16 }));
-  tray.setToolTip('Kat-companion');
+  tray.setToolTip(catName || 'Kat-companion');
   tray.setContextMenu(buildTrayMenu());
 }
 
@@ -236,6 +239,52 @@ function restoreIcons() {
   );
 }
 
+// ---------- Naam (zie name.js) ----------
+const NAME_FILE = path.join(app.getPath('userData'), 'name.json');
+let catName = loadName(NAME_FILE);
+
+// Klein venstertje om de naam in te typen (Electron heeft geen prompt()).
+function openNameWindow() {
+  if (nameWin && !nameWin.isDestroyed()) { nameWin.show(); nameWin.focus(); return; }
+  nameWin = new BrowserWindow({
+    width: 340,
+    height: 160,
+    useContentSize: true, // maat van de inhoud, zonder titelbalk (verschilt per systeem)
+    title: 'Naam van de kat',
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'name-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  nameWin.setMenuBarVisibility(false);
+  nameWin.loadFile(path.join(__dirname, 'renderer', 'name.html'));
+  nameWin.once('ready-to-show', () => {
+    if (IS_MAC) app.focus({ steal: true }); // zonder Dock-icoon komt het venster anders niet naar voren
+    nameWin.show();
+    nameWin.focus();
+  });
+  nameWin.on('closed', () => { nameWin = null; });
+}
+
+ipcMain.handle('get-name', () => catName);
+ipcMain.on('set-name', (_e, text) => {
+  const before = catName;
+  try { catName = saveName(NAME_FILE, text); } catch (err) { console.error('Naam opslaan mislukt:', err.message); }
+  send('name', catName);
+  if (catName && catName !== before) send('say', `Ik heet nu ${catName}!`);
+  if (tray) { tray.setToolTip(catName || 'Kat-companion'); tray.setContextMenu(buildTrayMenu()); }
+  if (nameWin && !nameWin.isDestroyed()) nameWin.close();
+});
+ipcMain.on('close-name-window', () => { if (nameWin && !nameWin.isDestroyed()) nameWin.close(); });
+
 // ---------- IPC ----------
 ipcMain.on('fed', () => { hunger.feed(); pushHunger(); });
 ipcMain.handle('prank-step', (_e, i) => {
@@ -263,7 +312,7 @@ ipcMain.on('move-window', (_e, x, y) => {
   win.setBounds({ x: Math.round(x), y: Math.round(y), width: WIN_W, height: WIN_H });
 });
 
-ipcMain.handle('get-init', () => ({ ...displaysInfo(), paused, winW: WIN_W, winH: WIN_H }));
+ipcMain.handle('get-init', () => ({ ...displaysInfo(), paused, name: catName, winW: WIN_W, winH: WIN_H }));
 
 ipcMain.handle('get-cursor', () => screen.getCursorScreenPoint());
 

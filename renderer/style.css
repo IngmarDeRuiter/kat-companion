@@ -58,3 +58,16 @@ html, body {
   80%  { opacity: 1; }
   100% { opacity: 0; }
 }
+
+/* Naamkaartje: verschijnt als de muis op de kat staat. */
+#nametag {
+  position: absolute;
+  transform: translateX(-50%);
+  background: rgba(58, 51, 48, 0.85);
+  color: #fff;
+  font: 600 13px "Segoe UI", -apple-system, sans-serif;
+  padding: 2px 9px;
+  border-radius: 9px;
+  white-space: nowrap;
+  pointer-events: none;
+}

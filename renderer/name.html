@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <title>Naam van de kat</title>
+  <style>
+    body { margin: 0; overflow: hidden; padding: 16px 18px; font: 14px "Segoe UI", -apple-system, sans-serif; background: #f6f4f2; color: #333; }
+    label { display: block; margin-bottom: 8px; font-weight: 600; }
+    input { width: 100%; box-sizing: border-box; padding: 6px 8px; font: inherit; border: 2px solid #3a3330; border-radius: 8px; }
+    .knoppen { margin-top: 12px; text-align: right; }
+    button { font: inherit; padding: 4px 14px; margin-left: 6px; border-radius: 8px; border: 1px solid #888; background: #fff; cursor: pointer; }
+    button.hoofd { background: #3a3330; color: #fff; border-color: #3a3330; }
+    .tip { margin-top: 6px; font-size: 12px; color: #777; }
+  </style>
+</head>
+<body>
+  <form id="form">
+    <label for="naam">Hoe heet je kat?</label>
+    <input id="naam" maxlength="30" autocomplete="off" spellcheck="false" />
+    <div class="tip">Leeg laten = geen naam.</div>
+    <div class="knoppen">
+      <button type="button" id="annuleer">Annuleren</button>
+      <button type="submit" class="hoofd">Opslaan</button>
+    </div>
+  </form>
+  <script src="name.js"></script>
+</body>
+</html>

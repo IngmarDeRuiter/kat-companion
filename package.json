@@ -30,6 +30,8 @@
       "hunger.js",
       "icons.js",
       "icons.ps1",
+      "name.js",
+      "name-preload.js",
       "renderer/**",
       "sprites/**",
       "package.json"

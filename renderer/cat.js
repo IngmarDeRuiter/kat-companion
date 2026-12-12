@@ -49,9 +49,11 @@
   const catEl = document.getElementById('cat');
   const bowlEl = document.getElementById('bowl');
   const fxEl = document.getElementById('fx');
+  const nameEl = document.getElementById('nametag');
 
   const init = await api.getInit();
   let screens = init;
+  let catName = init.name || '';
   const WIN_W = init.winW, WIN_H = init.winH;
   const masks = await api.getSpriteMasks(Object.keys(SPRITES));
 
@@ -303,6 +305,7 @@
   // De muispositie wordt zelf opgevraagd (elke frame) i.p.v. via mousemove: Windows stuurt
   // muisbewegingen niet betrouwbaar door naar een doorklikbaar venster.
   let mouseOver = false;
+  let overCat = false;       // muis op de kat zelf (niet het bakje): dan het naamkaartje tonen
   let press = null;          // { sx, sy, dragging } in schermcoördinaten
   let cursor = null;         // laatste cursorpositie op het scherm { x, y, t }
   let prevCursor = null;
@@ -332,7 +335,8 @@
     if (!press) {
       // Klikbaar maken als de muis op de kat of het bakje staat, anders klikken er doorheen.
       const lx = cursor.x - winPos.x, ly = cursor.y - winPos.y;
-      setMouseOver(hitBowl(lx, ly) || hitTest(lx, ly));
+      overCat = hitTest(lx, ly);
+      setMouseOver(hitBowl(lx, ly) || overCat);
       return;
     }
     if (!press.dragging && Math.hypot(cursor.x - press.sx, cursor.y - press.sy) > 6) {
@@ -423,6 +427,7 @@
     if (p) { bubble('Welterusten'); startIdle('sleep-curl', 9999); }
     else { bubble('Goeiemorgen!'); startIdle('sit', 3); }
   });
+  api.onName((name) => { catName = name; });
   api.onCallCat(() => {
     dropOnPrimary();
     bubble('Ik kom!');
@@ -559,6 +564,15 @@
     catEl.style.transform =
       `translate(${left}px, ${top}px) rotate(${rot}deg) ` +
       `scale(${flip ? -1 : 1}, ${squash * breathe})`;
+
+    // Naamkaartje boven de kat als de muis erop staat (of hij vastgehouden wordt); niet tegelijk met een tekstballon.
+    const showName = catName !== '' && (overCat || press !== null) && !fxEl.querySelector('.bubble');
+    nameEl.hidden = !showName;
+    if (showName) {
+      if (nameEl.textContent !== catName) nameEl.textContent = catName;
+      nameEl.style.left = `${WIN_W / 2}px`;
+      nameEl.style.top = `${Math.max(0, top - 26)}px`;
+    }
 
     pollCursor();
   }
