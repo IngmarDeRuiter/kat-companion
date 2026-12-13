@@ -38,7 +38,7 @@
     'eat': { dir: 1, mul: 1.87 },
     'bowl-empty': { dir: 0, mul: 1.87 },
     'bowl-full': { dir: 0, mul: 1.87 },
-    'box-sit': { dir: 1, mul: 1.87 },
+    'box-sit': { dir: 1, mul: 1.87 }, // zelfde maat als BOX_SCALE in main.js
     'box-sleep': { dir: 1, mul: 1.87 },
     'hungry-wizard': { dir: 1, mul: 1.87 },
   };

@@ -58,6 +58,16 @@ Repo (publiek): https://github.com/IngmarDeRuiter/kat-companion
 - Staat de muis op de kat (alfa-hittest, `overCat` in `cat.js`) of wordt hij vastgehouden, dan staat er een naamkaartje (`#nametag`) boven zijn kop. Niet tegelijk met een tekstballon.
 - macOS: geen Dock-icoon, dus `app.focus({ steal: true })` om het venster naar voren te halen. Getest onder Linux (Xvfb); op Windows en Mac zelf nog niet.
 
+## Skins: één per echte kat (besloten 2026-12-13, nog niet gebouwd)
+
+Ingmar heeft meerdere katten en wil per kat een eigen ontwerp: echt andere katten (vacht, tekening, bouw), geen kleurvarianten. Bewust niet in v1.3.1 gestopt; pas bouwen als de eerste skin klaar is.
+
+Afgesproken aanpak:
+- **Eén skin tegelijk, terugvallen op de gewone kat**: per skin een map (bv. `pixellab/skins/<naam>/` → `sprites/skins/<naam>/`). Ontbreekt een plaatje, dan het gewone gebruiken, zoals de tovenaarshoed nu (`WIZARD` in `setSprite()`, `cat.js`). Zo kan een skin met een paar poses beginnen.
+- **Tovenaar wordt ook een skin**; skins en kostuums niet combineerbaar (anders plaatjes per combinatie). Tray → submenu "Skin" met keuzerondjes, opgeslagen in `toys.json` (vervangt `wizard`).
+- **Maken in PixelLab, zoals de tovenaar**: foto of beschrijving van de echte kat → eerst `referentie-256.png` bewerken met Pixen (1 generatie) tot die kat, zelfde houding en maat → die als begin- en eindframe voor de loop (PixMiniMax, 1 generatie) → losse poses met Pixen-edit van de bestaande poses ("make this the cat from ..., keep the pose exactly the same"), ±1 generatie per pose. Doosplaatjes: Pixen-edit van `box-sit`/`box-sleep`. Drag-frames (papiertje) maakt `npm run sprites` vanzelf. Ongeveer 15 plaatjes per volledige skin.
+- `tools/extract-sprites.js` en `SPRITES`/maskers in `cat.js` moeten dan per skin werken; `mul` per skin controleren (meten zoals bij `wizard-walk`).
+
 ## Automatische updates (gebouwd 2026-12-07)
 
 De app wordt gedeeld met een vriend. Updates moeten automatisch binnenkomen, zonder steeds een nieuw bestand te sturen. Gekozen aanpak:
@@ -70,7 +80,7 @@ De app wordt gedeeld met een vriend. Updates moeten automatisch binnenkomen, zon
 - **Zo gebouwd:** `electron-updater` in `main.js` (`setupAutoUpdates`): check 10 s na start en elke 4 uur, alleen als `app.isPackaged`. Bij `update-downloaded` zegt de kat "Nieuwe versie klaar!" en toont het tray-menu "Update installeren en herstarten"; anders installeert hij bij afsluiten. Tray toont ook de versie en "Zoek naar updates".
 - `package.json` → `build.publish`: GitHub `IngmarDeRuiter/kat-companion`, `releaseType: release` (anders maakt electron-builder een draft die niemand ziet). Release bevat `Kat-Setup-x.y.z.exe`, `.blockmap` en `latest.yml` (die laatste leest de updater).
 - **`tools/release.js`**: controleert schone werkmap → pusht en maakt tag `v<versie>` → maakt zelf een **concept**-release (`gh release create --draft`) → electron-builder uploadt daarin (`releaseType=draft`) → controleert dat `.exe`, `.blockmap` en `latest.yml` er staan → pas dan publiceren (`gh release edit --draft=false --latest`). Reden: electron-builder uploadt parallel en maakte bij v1.0.0 per bestand een eigen release (twee releases met dezelfde tag). Na publiceren kan een downloadlink een paar minuten 404 geven (GitHub-cache), dat trekt vanzelf bij.
-- Releases: v1.0.0 (2026-12-07), de eerste. v1.1.0 (2026-12-12, voeren + slaapstand-fix), alleen Windows: geen .dmg. v1.2.0 (2026-12-13, naam geven), Windows + Mac. v1.3.0 (2026-12-13, doos + tovenaar), Windows + Mac.
+- Releases: v1.0.0 (2026-12-07), de eerste. v1.1.0 (2026-12-12, voeren + slaapstand-fix), alleen Windows: geen .dmg. v1.2.0 (2026-12-13, naam geven), Windows + Mac. v1.3.0 (2026-12-13, doos + tovenaar), Windows + Mac. v1.3.1 (2026-12-13, platte 2D-doos), Windows + Mac.
 - **macOS (2026-12-09):** geen electron-updater (werkt alleen ondertekend). `checkMacRelease()` vraagt via de GitHub API de laatste release op; staat daar een `.dmg` en is de tag niet `v<eigen versie>`, dan toont het menu "Download de nieuwste versie van GitHub" (opent de releasepagina). Elke release heeft dus ook een `.dmg` nodig, anders zien Mac-gebruikers niets. Sinds v1.2.0 bouwt `.github/workflows/mac.yml` (macOS-runner, arm64) die vanzelf zodra een release gepubliceerd wordt en uploadt hem erbij (duurt een paar minuten). Mislukt? Actions → Mac-dmg → Run workflow met de tag.
 - `gh` staat in `C:\Program Files\GitHub CLI\gh.exe` (geïnstalleerd 2026-12-07, ingelogd als IngmarDeRuiter).
 
@@ -138,8 +148,8 @@ Gemini/ChatGPT kunnen geen goede loopcyclus maken (8× bijna dezelfde kat, poten
 
 ### Doos en tovenaar (2026-12-13, door Claude via Chrome gemaakt)
 
-- `box-empty.png`: Create image → Pixen (128 px). Daarna 2× vergroot (nearest neighbor) naar 256 px en de schaduwvlek eraf, zodat hij precies even groot is als de doos in de andere twee.
-- `box-sit.png`: Edit image → **Pro** met *Image to edit* = de vergrote doos en *Reference image* = `referentie-256.png`. Pro-edit kan dus twee plaatjes aan (doos blijft, kat komt van de referentie); Pixen maar één, en zonder plaatje verzint PixelLab een andere kat.
+- `box-empty.png`: Create image → Pixen, 256×256, View = Side, *flat 2D side view ... flat straight bottom edge ... about half the image wide*. Eerste versie (driekwart-aanzicht, puntige onderkant) leek te zweven en was te groot; Ingmar wil een platte 2D-doos. De doos wordt getekend op `mul: 1.87` (`BOX_SCALE` in `main.js`, zelfde als de kat). Met 1.5 was de kat ín de doos te klein (2026-12-13).
+- `box-sit.png`: Edit image → **Pro** met *Image to edit* = de lege doos en *Reference image* = `referentie-256.png`. Pro-edit kan dus twee plaatjes aan (doos blijft, kat komt van de referentie); Pixen maar één, en zonder plaatje verzint PixelLab een andere kat.
 - `box-sleep.png`: Edit image → Pixen op `box-sit.png` ("laat de kat slapen, houd de rest gelijk"). Goedkoop en de doos blijft identiek.
 - `wizard-stand.png`: Edit image → Pixen op `referentie-256.png` met hoed en cape erbij. Zelfde houding en maat als de gewone kat, dus direct bruikbaar als begin- en eindframe voor `wizard-loop-8-frames.png` (PixMiniMax, zelfde instellingen als de gewone loop).
 - PixelLab waarschuwt "Upscaled pixel art detected" bij 2× vergrote plaatjes: "Use anyway" werkt prima.

@@ -304,7 +304,7 @@ ipcMain.on('close-name-window', () => { if (nameWin && !nameWin.isDestroyed()) n
 // ---------- Speelgoed: doos en tovenaarshoed (zie toys.js) ----------
 const TOYS_FILE = path.join(app.getPath('userData'), 'toys.json');
 const toys = loadToys(TOYS_FILE);
-const SPRITE_SCALE = 0.3 * 1.87; // zelfde maat als de PixelLab-plaatjes in cat.js (CONFIG.scale * mul)
+const BOX_SCALE = 0.3 * 1.87; // zelfde maat als box-sit/box-sleep in cat.js (CONFIG.scale * mul)
 let boxWin = null;
 let boxInside = false; // zit de kat erin, dan tekent het kattenvenster de doos en is dit venster weg
 
@@ -314,7 +314,7 @@ function saveToysSafe() {
 
 function boxSize() {
   const s = loadSprite('box-empty').getSize();
-  return { w: Math.round(s.width * SPRITE_SCALE), h: Math.round(s.height * SPRITE_SCALE) };
+  return { w: Math.round(s.width * BOX_SCALE), h: Math.round(s.height * BOX_SCALE) };
 }
 
 // Wat de kat van de doos weet: midden, vloer en breedte (null = geen doos).
