@@ -38,12 +38,21 @@
     'eat': { dir: 1, mul: 1.87 },
     'bowl-empty': { dir: 0, mul: 1.87 },
     'bowl-full': { dir: 0, mul: 1.87 },
+    'box-sit': { dir: 1, mul: 1.87 },
+    'box-sleep': { dir: 1, mul: 1.87 },
+    'hungry-wizard': { dir: 1, mul: 1.87 },
   };
   const BOWL_X = 100; // afstand van het midden van de kat tot het midden van het bakje
   const WALK_FRAMES = ['walk-0', 'walk-1', 'walk-2', 'walk-3', 'walk-4', 'walk-5', 'walk-6', 'walk-7'];
   const DRAG_FRAMES = WALK_FRAMES.map((name) => name.replace('walk', 'drag')); // lopen met een papiertje in de bek
   for (const name of DRAG_FRAMES) SPRITES[name] = { dir: 1, mul: 1.87 };
   const FRAMES = { walk: WALK_FRAMES, drag: DRAG_FRAMES };
+  // Verkleed als tovenaar: deze plaatjes worden vervangen; voor de rest gaat de hoed even af.
+  const WIZARD = { sit: 'hungry-wizard', 'sit-bowtie': 'hungry-wizard' };
+  for (const name of WALK_FRAMES) {
+    WIZARD[name] = `wizard-${name}`;
+    SPRITES[`wizard-${name}`] = { dir: 1, mul: 1.87 };
+  }
 
   const api = window.catApi;
   const catEl = document.getElementById('cat');
@@ -54,6 +63,8 @@
   const init = await api.getInit();
   let screens = init;
   let catName = init.name || '';
+  let box = init.box;        // doos op de taakbalk: { x: midden, floor, w } of null
+  let dressed = init.wizard; // tovenaarshoed op (via het tray-menu)
   const WIN_W = init.winW, WIN_H = init.winH;
   const masks = await api.getSpriteMasks(Object.keys(SPRITES));
 
@@ -109,9 +120,11 @@
   const currentFloor = () => floorOf(displayAt(cat.x, cat.y));
 
   function setSprite(sprite) {
-    if (cat.sprite !== sprite) {
-      cat.sprite = sprite;
-      catEl.src = `../sprites/${sprite}.png`;
+    cat.base = sprite; // zonder verkleding, zodat de hoed aan/uit meteen het plaatje wisselt
+    const shown = (dressed && WIZARD[sprite]) || sprite;
+    if (cat.sprite !== shown) {
+      cat.sprite = shown;
+      catEl.src = `../sprites/${shown}.png`;
     }
   }
 
@@ -123,6 +136,9 @@
 
   function setPose(pose) {
     if (cat.pose === pose) return;
+    // In of uit de doos: het hoofdproces verbergt of toont de lege doos.
+    const wasInBox = cat.pose.startsWith('box-'), inBox = pose.startsWith('box-');
+    if (wasInBox !== inBox) api.boxInside(inBox);
     cat.pose = pose;
     cat.pulse = 1;
     setSprite(FRAMES[pose] ? FRAMES[pose][0] : pose);
@@ -165,7 +181,7 @@
   }
 
   function startIdle(pose, seconds) {
-    cat.mode = pose.startsWith('sleep') ? 'sleep' : 'idle';
+    cat.mode = pose.includes('sleep') ? 'sleep' : 'idle';
     cat.timer = seconds;
     setPose(pose);
   }
@@ -253,16 +269,45 @@
     if (ok) bubble(pick({ 'Oeps!': 1, 'Had je maar moeten voeren!': 1 }), 2.5);
   }
 
+  // ---------- Doos ----------
+  let goingToBox = false;
+  // Alleen naar een doos op hetzelfde scherm (lopen blijft binnen het scherm).
+  const boxNearby = () => box !== null && displayAt(box.x, box.floor) === displayAt(cat.x, cat.y);
+
+  function enterBox() {
+    cat.x = box.x;
+    if (Math.random() < 0.4) startIdle('box-sleep', rand(25, 50));
+    else startIdle('box-sit', rand(8, 15));
+    bubble(pick({ 'Mijn doos!': 2, 'Past precies!': 2, '*spint*': 1 }));
+  }
+
+  function leaveBox() {
+    cat.mode = 'fall'; // eruit springen; bij de landing gaat hij zitten
+    cat.vx = cat.dir * 120;
+    cat.vy = -450;
+    setPose('fall');
+  }
+
+  function sparkle() {
+    for (let i = 0; i < 3; i++) setTimeout(() => floatText('✨'), i * 180);
+  }
+
   function nextAction() {
+    if (cat.pose.startsWith('box-')) { leaveBox(); return; }
+    if (goingToBox) {
+      goingToBox = false;
+      if (box && Math.abs(cat.x - box.x) < 60) { enterBox(); return; }
+    }
     if (paused) { startIdle('sleep-curl', 9999); return; }
     if (stage !== 'full') { beHungry(); return; }
+    const toBox = boxNearby() ? 15 : 0;
     let choice;
     switch (cat.pose) {
       case 'walk':
-        choice = pick({ sit: 35, loaf: 20, 'sit-bowtie': 8, walk: 27, sleep: 10 }); break;
+        choice = pick({ sit: 35, loaf: 20, 'sit-bowtie': 8, walk: 27, sleep: 10, box: toBox }); break;
       case 'sit':
       case 'sit-bowtie':
-        choice = pick({ walk: 50, loaf: 18, sleep: 14, chase: 18 }); break;
+        choice = pick({ walk: 50, loaf: 18, sleep: 14, chase: 18, box: toBox, wizard: dressed ? 0 : 4 }); break;
       case 'loaf':
         choice = pick({ sleep: 50, walk: 30, sit: 20 }); break;
       default: // na het slapen eerst even rechtop
@@ -274,6 +319,12 @@
       case 'sit': startIdle('sit', rand(4, 10)); break;
       case 'sit-bowtie': startIdle('sit-bowtie', rand(5, 9)); bubble('*deftig*'); break;
       case 'loaf': startIdle('loaf', rand(8, 18)); break;
+      case 'box': goingToBox = true; startWalk(box.x); break;
+      case 'wizard':
+        startIdle('hungry-wizard', rand(6, 9));
+        bubble(pick({ 'Abracadabra!': 1, 'Hocus pocus!': 1, '*poef*': 1 }));
+        sparkle();
+        break;
       case 'sleep':
         startIdle(Math.random() < 0.5 ? 'sleep-curl' : 'sleep-stretch', rand(25, 60)); break;
     }
@@ -383,7 +434,7 @@
   function pet() {
     if (cat.mode === 'sleep') {
       bubble(pick({ '?!': 1, 'Mrrhh...': 1 }));
-      startIdle('sit', rand(3, 6));
+      startIdle(cat.pose === 'box-sleep' ? 'box-sit' : 'sit', rand(3, 6));
       return;
     }
     if (cat.mode === 'walk') startIdle('sit', rand(4, 8));
@@ -428,6 +479,20 @@
     else { bubble('Goeiemorgen!'); startIdle('sit', 3); }
   });
   api.onName((name) => { catName = name; });
+  api.onBox((b) => {
+    const isNew = !box; // ook bij verslepen komt er een bericht; alleen een nieuwe doos is spannend
+    box = b;
+    if (b && isNew && !paused && stage === 'full' && ['idle', 'walk'].includes(cat.mode)) { // nieuwe doos: meteen gaan kijken
+      bubble('Een doos!');
+      if (boxNearby()) { goingToBox = true; startWalk(b.x, CONFIG.walkSpeed * 1.4); }
+    }
+    if (!b && cat.pose.startsWith('box-')) leaveBox(); // doos weggehaald terwijl hij erin zat
+  });
+  api.onWizard((on) => {
+    dressed = on;
+    setSprite(cat.base);
+    if (on) { bubble('Tadaa!'); sparkle(); } else bubble('Hoed af');
+  });
   api.onCallCat(() => {
     dropOnPrimary();
     bubble('Ik kom!');

@@ -6,6 +6,7 @@ const { autoUpdater } = require('electron-updater');
 const { Hunger } = require('./hunger');
 const icons = require('./icons');
 const { loadName, saveName } = require('./name');
+const { loadToys, saveToys, boxOnFloor } = require('./toys');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -96,7 +97,15 @@ let lastTick = Date.now();
 function tick() {
   if (Date.now() - lastTick > 30 * 1000) reviveAfterWake();
   lastTick = Date.now();
-  if (win && !win.isDestroyed()) win.setAlwaysOnTop(true, 'screen-saver');
+  if (boxWin && !boxWin.isDestroyed()) boxWin.setAlwaysOnTop(true, 'screen-saver');
+  catOnTop();
+}
+
+// De kat altijd vóór de doos (beide 'screen-saver'; wie als laatste naar voren komt staat bovenop).
+function catOnTop() {
+  if (!win || win.isDestroyed()) return;
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.moveTop();
 }
 
 function buildTrayMenu() {
@@ -114,6 +123,13 @@ function buildTrayMenu() {
     },
     { label: catName ? `Naam: ${catName} (wijzigen...)` : 'Naam geven...', click: openNameWindow },
     { label: 'Naar het hoofdscherm roepen', click: () => win.webContents.send('call-cat') },
+    toys.box ? { label: 'Doos weghalen', click: removeBox } : { label: 'Doos neerzetten', click: putBoxNearCat },
+    {
+      label: 'Tovenaarshoed op',
+      type: 'checkbox',
+      checked: toys.wizard,
+      click: (item) => { toys.wizard = item.checked; saveToysSafe(); send('wizard', toys.wizard); },
+    },
     {
       label: IS_MAC ? 'Starten bij inloggen' : 'Starten met Windows',
       type: 'checkbox',
@@ -285,6 +301,95 @@ ipcMain.on('set-name', (_e, text) => {
 });
 ipcMain.on('close-name-window', () => { if (nameWin && !nameWin.isDestroyed()) nameWin.close(); });
 
+// ---------- Speelgoed: doos en tovenaarshoed (zie toys.js) ----------
+const TOYS_FILE = path.join(app.getPath('userData'), 'toys.json');
+const toys = loadToys(TOYS_FILE);
+const SPRITE_SCALE = 0.3 * 1.87; // zelfde maat als de PixelLab-plaatjes in cat.js (CONFIG.scale * mul)
+let boxWin = null;
+let boxInside = false; // zit de kat erin, dan tekent het kattenvenster de doos en is dit venster weg
+
+function saveToysSafe() {
+  try { saveToys(TOYS_FILE, toys); } catch (err) { console.error('Speelgoed opslaan mislukt:', err.message); }
+}
+
+function boxSize() {
+  const s = loadSprite('box-empty').getSize();
+  return { w: Math.round(s.width * SPRITE_SCALE), h: Math.round(s.height * SPRITE_SCALE) };
+}
+
+// Wat de kat van de doos weet: midden, vloer en breedte (null = geen doos).
+function boxInfo() {
+  return toys.box && { x: toys.box.x, floor: toys.box.y, w: boxSize().w };
+}
+
+// Doos neerzetten met het midden van de onderkant bij (x, y); hij valt op de vloer van dat scherm.
+function placeBox(x, y) {
+  const { displays } = displaysInfo();
+  if (!displays.length) return; // tijdens slaapstand kan er even geen scherm zijn
+  toys.box = boxOnFloor(displays, x, y, boxSize().w);
+  saveToysSafe();
+  showBoxWindow();
+  send('box', boxInfo());
+  if (tray) tray.setContextMenu(buildTrayMenu());
+}
+
+function putBoxNearCat() {
+  const b = win.getBounds();
+  placeBox(b.x + WIN_W / 2 + 150, b.y + WIN_H); // naast de kat; boxOnFloor houdt hem op het scherm
+}
+
+function removeBox() {
+  toys.box = null;
+  saveToysSafe();
+  if (boxWin && !boxWin.isDestroyed()) boxWin.destroy();
+  send('box', null);
+  if (tray) tray.setContextMenu(buildTrayMenu());
+}
+
+function showBoxWindow() {
+  const { w, h } = boxSize();
+  const bounds = { x: Math.round(toys.box.x - w / 2), y: Math.round(toys.box.y - h), width: w, height: h };
+  if (boxWin && !boxWin.isDestroyed()) { boxWin.setBounds(bounds); return; }
+  boxWin = new BrowserWindow({
+    ...bounds,
+    transparent: true,
+    frame: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    alwaysOnTop: true,
+    show: false,
+  });
+  boxWin.setAlwaysOnTop(true, 'screen-saver');
+  boxWin.loadFile(path.join(__dirname, 'renderer', 'box.html'));
+  boxWin.once('ready-to-show', () => { if (!boxInside) boxWin.showInactive(); catOnTop(); });
+  // Na slepen op de vloer zetten. Even wachten: op macOS komt dit event ook tijdens het slepen.
+  let snapTimer = null;
+  boxWin.on('moved', () => {
+    clearTimeout(snapTimer);
+    snapTimer = setTimeout(() => {
+      if (!boxWin || boxWin.isDestroyed() || !toys.box) return;
+      const b = boxWin.getBounds();
+      const x = b.x + b.width / 2, y = b.y + b.height;
+      if (Math.abs(x - toys.box.x) <= 1 && Math.abs(y - toys.box.y) <= 1) return; // staat er al
+      placeBox(x, y);
+    }, 300);
+  });
+  boxWin.on('closed', () => { boxWin = null; });
+}
+
+function setBoxInside(inside) {
+  boxInside = inside;
+  if (!boxWin || boxWin.isDestroyed()) return;
+  if (inside) boxWin.hide();
+  else { boxWin.showInactive(); catOnTop(); }
+}
+
+ipcMain.on('box-inside', (_e, inside) => setBoxInside(inside));
+
 // ---------- IPC ----------
 ipcMain.on('fed', () => { hunger.feed(); pushHunger(); });
 ipcMain.handle('prank-step', (_e, i) => {
@@ -312,7 +417,10 @@ ipcMain.on('move-window', (_e, x, y) => {
   win.setBounds({ x: Math.round(x), y: Math.round(y), width: WIN_W, height: WIN_H });
 });
 
-ipcMain.handle('get-init', () => ({ ...displaysInfo(), paused, name: catName, winW: WIN_W, winH: WIN_H }));
+ipcMain.handle('get-init', () => {
+  setBoxInside(false); // nieuw kattenvenster (ook na slaapstand): de kat begint buiten de doos
+  return { ...displaysInfo(), paused, name: catName, box: boxInfo(), wizard: toys.wizard, winW: WIN_W, winH: WIN_H };
+});
 
 ipcMain.handle('get-cursor', () => screen.getCursorScreenPoint());
 
@@ -336,6 +444,7 @@ app.whenReady().then(() => {
   createWindow();
   setInterval(tick, 3000);
   createTray();
+  if (toys.box) placeBox(toys.box.x, toys.box.y); // doos van de vorige keer terugzetten
   setupHunger();
   setupAutoUpdates();
   screen.on('display-metrics-changed', sendDisplays);

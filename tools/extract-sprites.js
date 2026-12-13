@@ -17,17 +17,19 @@ const POSE_SHEET = {
   file: 'Gemini_Generated_Image_mchddgmchddgmchd.jpg',
   names: ['sit', 'sleep-curl', 'sleep-stretch', 'sit-bowtie', 'stand', 'loaf'],
 };
-// Loopanimatie uit PixelLab: raster van vakjes van 256x256 (al transparant), rij voor rij.
+// Loopanimaties uit PixelLab: raster van vakjes van 256x256 (al transparant), rij voor rij.
 // Frame 9 is gelijk aan frame 1 (zelfde begin- en eindplaatje), dus alleen de eerste 8 gebruiken.
-const WALK_SHEET = {
-  file: 'pixellab/loop-8-frames.png',
-  cell: 256,
-  frames: 8,
-  prefix: 'walk',
-};
+// Van de gewone loopframes komen ook de drag-frames (met papiertje).
+const WALK_SHEETS = [
+  { file: 'pixellab/loop-8-frames.png', cell: 256, frames: 8, prefix: 'walk' },
+  { file: 'pixellab/wizard-loop-8-frames.png', cell: 256, frames: 8, prefix: 'wizard-walk' },
+];
 
 // Losse plaatjes uit PixelLab (al transparant): alleen de lege rand eraf.
-const PIXELLAB_POSES = ['held', 'fall', 'hungry', 'angry', 'eat', 'bowl-empty', 'bowl-full'];
+const PIXELLAB_POSES = [
+  'held', 'fall', 'hungry', 'angry', 'eat', 'bowl-empty', 'bowl-full',
+  'hungry-wizard', 'box-empty', 'box-sit', 'box-sleep',
+];
 
 // Het vak waar de zichtbare pixels in zitten.
 function alphaBox(img) {
@@ -184,26 +186,28 @@ function drawFigure(src, fig, canvasW, canvasH, offX, offY) {
 
   // --- Loopframes: vakjes uitknippen, horizontaal laten staan (PixelLab houdt de neus op dezelfde plek),
   // maar elk frame met het laagste pootje op dezelfde vloerlijn zetten, zodat de kat niet zweeft.
-  const sheet = await Jimp.read(path.join(ROOT, WALK_SHEET.file));
-  const C = WALK_SHEET.cell;
-  const cols = Math.floor(sheet.bitmap.width / C);
-  const cells = [];
-  for (let k = 0; k < WALK_SHEET.frames; k++) {
-    const cell = sheet.clone().crop((k % cols) * C, Math.floor(k / cols) * C, C, C);
-    cells.push({ cell, ...alphaBox(cell) });
-  }
-  // Gezamenlijk canvas: breedte = alle frames samen, hoogte = hoogste frame, pootjes onderaan.
-  const left = Math.min(...cells.map((c) => c.minX));
-  const right = Math.max(...cells.map((c) => c.maxX));
-  const height = Math.max(...cells.map((c) => c.maxY - c.minY + 1));
-  const cw = right - left + 1;
   const paper = cutPaper(await Jimp.read(path.join(ROOT, 'pixellab', 'drag.png')));
-  for (let k = 0; k < cells.length; k++) {
-    const c = cells[k];
-    const out = new Jimp(cw, height, 0x00000000);
-    out.composite(c.cell, -left, height - 1 - c.maxY);
-    await out.writeAsync(path.join(OUT_DIR, `${WALK_SHEET.prefix}-${k}.png`));
-    await withPaper(out, paper).writeAsync(path.join(OUT_DIR, `drag-${k}.png`));
-    console.log(`${WALK_SHEET.prefix}-${k}.png  ${cw}x${height}`);
+  for (const sheetInfo of WALK_SHEETS) {
+    const sheet = await Jimp.read(path.join(ROOT, sheetInfo.file));
+    const C = sheetInfo.cell;
+    const cols = Math.floor(sheet.bitmap.width / C);
+    const cells = [];
+    for (let k = 0; k < sheetInfo.frames; k++) {
+      const cell = sheet.clone().crop((k % cols) * C, Math.floor(k / cols) * C, C, C);
+      cells.push({ cell, ...alphaBox(cell) });
+    }
+    // Gezamenlijk canvas: breedte = alle frames samen, hoogte = hoogste frame, pootjes onderaan.
+    const left = Math.min(...cells.map((c) => c.minX));
+    const right = Math.max(...cells.map((c) => c.maxX));
+    const height = Math.max(...cells.map((c) => c.maxY - c.minY + 1));
+    const cw = right - left + 1;
+    for (let k = 0; k < cells.length; k++) {
+      const c = cells[k];
+      const out = new Jimp(cw, height, 0x00000000);
+      out.composite(c.cell, -left, height - 1 - c.maxY);
+      await out.writeAsync(path.join(OUT_DIR, `${sheetInfo.prefix}-${k}.png`));
+      if (sheetInfo.prefix === 'walk') await withPaper(out, paper).writeAsync(path.join(OUT_DIR, `drag-${k}.png`));
+      console.log(`${sheetInfo.prefix}-${k}.png  ${cw}x${height}`);
+    }
   }
 })();

@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <title>Doos</title>
+  <style>
+    /* Het hele venster is de doos; slepen doet het systeem zelf (app-region). */
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; user-select: none; }
+    img { display: block; width: 100%; height: 100%; -webkit-app-region: drag; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.25)); }
+  </style>
+</head>
+<body>
+  <img src="../sprites/box-empty.png" alt="" draggable="false" />
+</body>
+</html>

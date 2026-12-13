@@ -17,5 +17,8 @@ contextBridge.exposeInMainWorld('catApi', {
   onUpdateReady: (cb) => ipcRenderer.on('update-ready', (_e, version) => cb(version)),
   onPaused: (cb) => ipcRenderer.on('set-paused', (_e, paused) => cb(paused)),
   onName: (cb) => ipcRenderer.on('name', (_e, name) => cb(name)),
+  boxInside: (inside) => ipcRenderer.send('box-inside', inside),
+  onBox: (cb) => ipcRenderer.on('box', (_e, box) => cb(box)),
+  onWizard: (cb) => ipcRenderer.on('wizard', (_e, on) => cb(on)),
   onCallCat: (cb) => ipcRenderer.on('call-cat', () => cb()),
 });

@@ -21,13 +21,14 @@ Repo (publiek): https://github.com/IngmarDeRuiter/kat-companion
 - `pixellab/referentie-256.png` — `stand.png` verkleind naar 240 px breed op 256×256, gebruikt als begin- én eindframe in PixelLab
 - `Pixelkat loopanimatie in vijf frames.png`, `Gemini_Generated_Image_9mnt…/z83g….jfif` — oude/afgekeurde loopbladen (niet meer gebruikt)
 - `tools/extract-sprites.js` — Jimp-script: flood-fill vanaf de randen haalt de grijze achtergrond weg, daarna wordt elke samenhangende figuur een eigen PNG (kleine componenten zoals de tekst "Frame 1" vallen weg). Loopframes: vakjes uit het PixelLab-raster, horizontaal ongewijzigd (neus staat al op dezelfde plek), elk frame met het laagste pootje op dezelfde vloerlijn zodat de kat niet zweeft. Bestandsnamen van de bronnen staan bovenin het script.
-- `sprites/*.png` — gegenereerd: `sit`, `sit-bowtie`, `loaf`, `sleep-curl`, `sleep-stretch`, `walk-0`..`walk-7`, en `stand` (ongebruikt)
+- `sprites/*.png` — gegenereerd: `sit`, `sit-bowtie`, `loaf`, `sleep-curl`, `sleep-stretch`, `walk-0`..`walk-7`, `wizard-walk-0`..`7`, `box-*`, `hungry-wizard` en `stand` (ongebruikt)
 - `main.js` — hoofdproces: één klein transparant venster (320×280) dat met de kat meebeweegt, tray-menu, IPC.
 - `preload.js` — `window.catApi` brug (contextIsolation aan, geen nodeIntegration).
 - `renderer/cat.js` — al het gedrag: state machine + animatielus.
 - `renderer/style.css` — tekstballonnen, hartjes, zzz.
 - `build/icon.png` — app-icoon voor de .exe.
 - `name.js` + `name-preload.js` + `renderer/name.html`/`name.js` — naam van de kat (zie hieronder).
+- `toys.js` + `renderer/box.html` — doos en tovenaarshoed (zie hieronder).
 
 ## Hoe het werkt
 
@@ -41,6 +42,14 @@ Repo (publiek): https://github.com/IngmarDeRuiter/kat-companion
 - **Na slaapstand** (bug: kat niet meer op te pakken): bij `powerMonitor` `resume`/`unlock-screen`, of als de 3-secondentimer >30 s stilstond, maakt het hoofdproces na 2 s een heel nieuw venster (`reviveAfterWake`). De kat begint dan weer op het hoofdscherm. De oude aanpak (`resync`, 2026-12-07) hielp niet: was de schermlijst even leeg, dan crashte `frame()` en stopte de animatielus voorgoed (nagebootst 2026-12-11). Lege lijsten worden nu genegeerd en `frame()` plant zichzelf eerst opnieuw in. Echte slaapstand is nog niet getest.
 - **Sprites laden in de .exe**: via `fs.readFileSync` + `nativeImage.createFromBuffer`, omdat dat binnen `app.asar` werkt.
 - **Starten met Windows**: geïnstalleerd gewoon het .exe-pad; bij een (oude) portable .exe `PORTABLE_EXECUTABLE_FILE`; in dev krijgt electron.exe het app-pad als argument (`loginOptions()` in `main.js`).
+
+## Doos en tovenaar (gebouwd 2026-12-13, gereleaset in v1.3.0)
+
+- **Doos**: tray → "Doos neerzetten" / "Doos weghalen". Eigen klein transparant venster (`boxWin` in `main.js`, `renderer/box.html`); slepen doet Windows zelf via `-webkit-app-region: drag`. Na loslaten (`moved`, 300 ms wachten) zet `boxOnFloor` (`toys.js`) hem op de vloer van het scherm eronder. Plek en hoed staan in `userData/toys.json`.
+- De kat loopt er af en toe heen (keuze `box` in `nextAction()`, alleen op hetzelfde scherm) en gaat erin zitten (`box-sit`) of slapen (`box-sleep`). Zit hij erin, dan verbergt het hoofdproces het doosvenster (`box-inside`) en tekent het kattenvenster de doos mee. Dat gebeurt centraal in `setPose()`, dus oppakken, pauze en honger halen hem er vanzelf uit. Het kattenvenster wordt steeds bovenop gezet (`catOnTop`), anders staat de kat achter de doos.
+- **Tovenaar**: zeldzame pose vanuit zitten (`hungry-wizard`, "Abracadabra!"). Tray → "Tovenaarshoed op": `setSprite()` vervangt dan `walk-N` door `wizard-walk-N` en `sit`/`sit-bowtie` door `hungry-wizard`; andere poses zonder hoed.
+- Getest met de dev-versie (2026-12-13): doos verschijnt, kat loopt er verkleed heen, zit/slaapt erin, springt eruit, doos verslepen landt op de taakbalk en wordt bewaard. macOS (slepen via app-region) niet getest.
+- **Let op bij testen:** dev en geïnstalleerde versie delen `%APPDATA%\Kat` (o.a. `hunger.json`). Voor een test eerst `hunger.json` bewaren en op `{"ms":0,"explained":true}` zetten, anders verschuift de dev-kat echte iconen; daarna terugzetten.
 
 ## Naam (gebouwd 2026-12-12, gereleaset in v1.2.0)
 
@@ -61,7 +70,7 @@ De app wordt gedeeld met een vriend. Updates moeten automatisch binnenkomen, zon
 - **Zo gebouwd:** `electron-updater` in `main.js` (`setupAutoUpdates`): check 10 s na start en elke 4 uur, alleen als `app.isPackaged`. Bij `update-downloaded` zegt de kat "Nieuwe versie klaar!" en toont het tray-menu "Update installeren en herstarten"; anders installeert hij bij afsluiten. Tray toont ook de versie en "Zoek naar updates".
 - `package.json` → `build.publish`: GitHub `IngmarDeRuiter/kat-companion`, `releaseType: release` (anders maakt electron-builder een draft die niemand ziet). Release bevat `Kat-Setup-x.y.z.exe`, `.blockmap` en `latest.yml` (die laatste leest de updater).
 - **`tools/release.js`**: controleert schone werkmap → pusht en maakt tag `v<versie>` → maakt zelf een **concept**-release (`gh release create --draft`) → electron-builder uploadt daarin (`releaseType=draft`) → controleert dat `.exe`, `.blockmap` en `latest.yml` er staan → pas dan publiceren (`gh release edit --draft=false --latest`). Reden: electron-builder uploadt parallel en maakte bij v1.0.0 per bestand een eigen release (twee releases met dezelfde tag). Na publiceren kan een downloadlink een paar minuten 404 geven (GitHub-cache), dat trekt vanzelf bij.
-- Releases: v1.0.0 (2026-12-07), de eerste. v1.1.0 (2026-12-12, voeren + slaapstand-fix), alleen Windows: geen .dmg. v1.2.0 (2026-12-13, naam geven), Windows + Mac.
+- Releases: v1.0.0 (2026-12-07), de eerste. v1.1.0 (2026-12-12, voeren + slaapstand-fix), alleen Windows: geen .dmg. v1.2.0 (2026-12-13, naam geven), Windows + Mac. v1.3.0 (2026-12-13, doos + tovenaar), Windows + Mac.
 - **macOS (2026-12-09):** geen electron-updater (werkt alleen ondertekend). `checkMacRelease()` vraagt via de GitHub API de laatste release op; staat daar een `.dmg` en is de tag niet `v<eigen versie>`, dan toont het menu "Download de nieuwste versie van GitHub" (opent de releasepagina). Elke release heeft dus ook een `.dmg` nodig, anders zien Mac-gebruikers niets. Sinds v1.2.0 bouwt `.github/workflows/mac.yml` (macOS-runner, arm64) die vanzelf zodra een release gepubliceerd wordt en uploadt hem erbij (duurt een paar minuten). Mislukt? Actions → Mac-dmg → Run workflow met de tag.
 - `gh` staat in `C:\Program Files\GitHub CLI\gh.exe` (geïnstalleerd 2026-12-07, ingelogd als IngmarDeRuiter).
 
@@ -104,7 +113,7 @@ Idee: de kat moet gevoerd worden. Doe je dat niet, dan wordt hij boos en zet hij
 
 ### Plaatjes voor voeren en slepen (2026-12-09)
 
-Gemaakt in PixelLab, staan in `pixellab/` (256×256, transparant, kijken naar rechts). `npm run sprites` snijdt de lege rand eraf en zet ze in `sprites/` (`hungry-wizard` wordt niet gebruikt).
+Gemaakt in PixelLab, staan in `pixellab/` (256×256, transparant, kijken naar rechts). `npm run sprites` snijdt de lege rand eraf en zet ze in `sprites/`.
 
 - Klaar: `eat.png`, `angry.png`, `held.png`, `fall.png`, `drag.png` (geel papiertje), `hungry.png` (lopend, miauwend), `bowl-full.png` en `bowl-empty.png` (128×128), plus extraatje `hungry-wizard.png` (zittende kat met tovenaarshoed en cape).
 - **Goedkoop (2026-12-10): Pixen kost 1 generatie** i.p.v. 10. Nieuwe losse voorwerpen: Create image → Pixen. Nieuwe katpose: Edit image → Pixen, met een bestaande kat uit de galerij ("Pick from gallery") en "Keep ... exactly the same" in de instructie. Alleen Pro gebruiken als dat niet lukt.
@@ -127,6 +136,15 @@ Gemini/ChatGPT kunnen geen goede loopcyclus maken (8× bijna dezelfde kat, poten
 - Valkuilen: het beschrijvingsveld bevat al "cute wizard character" (eerst alles selecteren en vervangen); wit in het plaatje wordt door Remove background weggehaald; Chrome blokkeert na de eerste download verdere downloads van pixellab.ai tot je ze toestaat. Downloads komen binnen als `~/Downloads/pixellab-<prompt>-<nummer>.png`, hernoemen naar de juiste naam.
 - Duurt ±2,5 minuut per plaatje.
 
+### Doos en tovenaar (2026-12-13, door Claude via Chrome gemaakt)
+
+- `box-empty.png`: Create image → Pixen (128 px). Daarna 2× vergroot (nearest neighbor) naar 256 px en de schaduwvlek eraf, zodat hij precies even groot is als de doos in de andere twee.
+- `box-sit.png`: Edit image → **Pro** met *Image to edit* = de vergrote doos en *Reference image* = `referentie-256.png`. Pro-edit kan dus twee plaatjes aan (doos blijft, kat komt van de referentie); Pixen maar één, en zonder plaatje verzint PixelLab een andere kat.
+- `box-sleep.png`: Edit image → Pixen op `box-sit.png` ("laat de kat slapen, houd de rest gelijk"). Goedkoop en de doos blijft identiek.
+- `wizard-stand.png`: Edit image → Pixen op `referentie-256.png` met hoed en cape erbij. Zelfde houding en maat als de gewone kat, dus direct bruikbaar als begin- en eindframe voor `wizard-loop-8-frames.png` (PixMiniMax, zelfde instellingen als de gewone loop).
+- PixelLab waarschuwt "Upscaled pixel art detected" bij 2× vergrote plaatjes: "Use anyway" werkt prima.
+- In de browser-automatisering valt de eerste upload na het wisselen van model soms weg; gewoon nog eens uploaden.
+
 ### Voorkeuren voor nieuwe plaatjes (van Ingmar)
 
 - **Geen strak zijaanzicht.** Een kat precies van opzij met de kop recht naar voren voelt eng en onnatuurlijk. Gebruik driekwart-aanzicht zoals de lopende kat in de originele afbeelding (`stand.png`): lijf van opzij, kop iets naar de kijker gedraaid, kijkend naar RECHTS.
@@ -143,7 +161,7 @@ Gemini/ChatGPT kunnen geen goede loopcyclus maken (8× bijna dezelfde kat, poten
 
 ## Testen
 
-`npm test` (`node --test`, map `test/`): hongerklok, naam, iconen (nep-bureaublad) en schermlogica (`renderer/screens.js`). De rest handmatig: `npm start` en kijken. **Pas op: na 50 min zonder voeren verschuift ook de dev-versie echte iconen.** Let op: `timeout npx electron .` stopt alleen npx; Electron blijft draaien. Opruimen met `taskkill /IM electron.exe /F`.
+`npm test` (`node --test`, map `test/`): hongerklok, naam, speelgoed (`toys.js`), iconen (nep-bureaublad) en schermlogica (`renderer/screens.js`). De rest handmatig: `npm start` en kijken. **Pas op: na 50 min zonder voeren verschuift ook de dev-versie echte iconen.** Let op: `timeout npx electron .` stopt alleen npx; Electron blijft draaien. Opruimen met `taskkill /IM electron.exe /F`.
 
 ## Conventies
 
