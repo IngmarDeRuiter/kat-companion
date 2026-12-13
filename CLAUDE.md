@@ -42,7 +42,7 @@ Repo (publiek): https://github.com/IngmarDeRuiter/kat-companion
 - **Sprites laden in de .exe**: via `fs.readFileSync` + `nativeImage.createFromBuffer`, omdat dat binnen `app.asar` werkt.
 - **Starten met Windows**: geïnstalleerd gewoon het .exe-pad; bij een (oude) portable .exe `PORTABLE_EXECUTABLE_FILE`; in dev krijgt electron.exe het app-pad als argument (`loginOptions()` in `main.js`).
 
-## Naam (gebouwd 2026-12-12, nog niet gereleaset)
+## Naam (gebouwd 2026-12-12, gereleaset in v1.2.0)
 
 - Tray → "Naam geven..." (daarna "Naam: X (wijzigen...)") opent een klein venster met een invoerveld. Enter = opslaan, Escape = annuleren, leeg = geen naam.
 - Opgeslagen in `userData/name.json` (`name.js`: opschonen, max 30 tekens). Het hoofdproces stuurt `name` naar de renderer; de kat zegt "Ik heet nu X!" en de tray-tooltip wordt de naam.
@@ -61,8 +61,8 @@ De app wordt gedeeld met een vriend. Updates moeten automatisch binnenkomen, zon
 - **Zo gebouwd:** `electron-updater` in `main.js` (`setupAutoUpdates`): check 10 s na start en elke 4 uur, alleen als `app.isPackaged`. Bij `update-downloaded` zegt de kat "Nieuwe versie klaar!" en toont het tray-menu "Update installeren en herstarten"; anders installeert hij bij afsluiten. Tray toont ook de versie en "Zoek naar updates".
 - `package.json` → `build.publish`: GitHub `IngmarDeRuiter/kat-companion`, `releaseType: release` (anders maakt electron-builder een draft die niemand ziet). Release bevat `Kat-Setup-x.y.z.exe`, `.blockmap` en `latest.yml` (die laatste leest de updater).
 - **`tools/release.js`**: controleert schone werkmap → pusht en maakt tag `v<versie>` → maakt zelf een **concept**-release (`gh release create --draft`) → electron-builder uploadt daarin (`releaseType=draft`) → controleert dat `.exe`, `.blockmap` en `latest.yml` er staan → pas dan publiceren (`gh release edit --draft=false --latest`). Reden: electron-builder uploadt parallel en maakte bij v1.0.0 per bestand een eigen release (twee releases met dezelfde tag). Na publiceren kan een downloadlink een paar minuten 404 geven (GitHub-cache), dat trekt vanzelf bij.
-- Releases: v1.0.0 (2026-12-07), de eerste.
-- **macOS (2026-12-09):** geen electron-updater (werkt alleen ondertekend). `checkMacRelease()` vraagt via de GitHub API de laatste release op; staat daar een `.dmg` en is de tag niet `v<eigen versie>`, dan toont het menu "Download de nieuwste versie van GitHub" (opent de releasepagina). Elke release heeft dus ook een `.dmg` nodig, anders zien Mac-gebruikers niets.
+- Releases: v1.0.0 (2026-12-07), de eerste. v1.1.0 (2026-12-12, voeren + slaapstand-fix), alleen Windows: geen .dmg. v1.2.0 (2026-12-13, naam geven), Windows + Mac.
+- **macOS (2026-12-09):** geen electron-updater (werkt alleen ondertekend). `checkMacRelease()` vraagt via de GitHub API de laatste release op; staat daar een `.dmg` en is de tag niet `v<eigen versie>`, dan toont het menu "Download de nieuwste versie van GitHub" (opent de releasepagina). Elke release heeft dus ook een `.dmg` nodig, anders zien Mac-gebruikers niets. Sinds v1.2.0 bouwt `.github/workflows/mac.yml` (macOS-runner, arm64) die vanzelf zodra een release gepubliceerd wordt en uploadt hem erbij (duurt een paar minuten). Mislukt? Actions → Mac-dmg → Run workflow met de tag.
 - `gh` staat in `C:\Program Files\GitHub CLI\gh.exe` (geïnstalleerd 2026-12-07, ingelogd als IngmarDeRuiter).
 
 ## macOS-versie (besproken 2026-12-07, nog niet besloten of gebouwd)

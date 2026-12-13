@@ -1,0 +1,33 @@
+# Bouwt de Mac-.dmg op een macOS-runner en zet hem bij de release (op Windows kan dat niet).
+# Start vanzelf zodra tools/release.js een release publiceert; met de hand opnieuw te draaien voor een bestaande tag.
+name: Mac-dmg
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag van de release, bv. v1.2.0'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  dmg:
+    runs-on: macos-latest # Apple Silicon -> arm64-dmg
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx electron-builder --mac dmg --publish never
+      - run: gh release upload "$TAG" dist/*.dmg --clobber
