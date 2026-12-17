@@ -3,6 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 const Jimp = require('jimp');
+const { withRose, eyesClosed } = require('./rose');
 
 const ROOT = path.join(__dirname, '..');
 const OUT_DIR = path.join(ROOT, 'sprites');
@@ -175,6 +176,12 @@ function drawFigure(src, fig, canvasW, canvasH, offX, offY) {
     await drawFigure(poses, f, w, h, 0, 0).writeAsync(path.join(OUT_DIR, `${name}.png`));
     console.log(`${name}.png  ${w}x${h}`);
   }
+
+  // --- Zittende kat met een roos in de bek (getekend in rose.js) ---
+  const rose = withRose(await Jimp.read(path.join(OUT_DIR, 'sit.png')));
+  await rose.writeAsync(path.join(OUT_DIR, 'rose-sit.png'));
+  await eyesClosed(rose).writeAsync(path.join(OUT_DIR, 'rose-love.png'));
+  console.log('rose-sit.png, rose-love.png');
 
   // --- Losse PixelLab-poses ---
   for (const name of PIXELLAB_POSES) {

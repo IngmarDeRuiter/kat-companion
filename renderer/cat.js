@@ -27,6 +27,8 @@
     'walk-7': { dir: 1, mul: 1.87 },
     'sit': { dir: 0, mul: 1 },
     'sit-bowtie': { dir: 0, mul: 1 },
+    'rose-sit': { dir: 0, mul: 1 },  // roos in de bek, na vaak aaien
+    'rose-love': { dir: 0, mul: 1 }, // idem, ogen dicht
     'loaf': { dir: 0, mul: 1 },
     'sleep-curl': { dir: 1, mul: 1 },
     'sleep-stretch': { dir: -1, mul: 1 },
@@ -97,6 +99,9 @@
     pulse: 0,
     zTimer: 0,
   };
+  // Nieuw venster na scherm uit of slaapstand: verder op dezelfde plek, als dat scherm er nog is.
+  const spot = init.spot && screens.displays.some((d) => inX(d, init.spot.x)) ? init.spot : null;
+  if (spot) { cat.x = spot.x; cat.y = spot.y; }
   let paused = init.paused;
   let stage = 'full';        // 'full' | 'hungry' | 'angry', komt uit het hoofdproces (hunger.js)
   let explaining = null;     // lopende timers als de kat voor het eerst uitlegt hoe voeren werkt
@@ -303,6 +308,10 @@
     const toBox = boxNearby() ? 15 : 0;
     let choice;
     switch (cat.pose) {
+      case 'rose-sit':
+        startIdle('rose-love', 4);
+        bubble(pick({ 'Prrrrr...': 1, '*spint*': 1 }), 2.5);
+        return;
       case 'walk':
         choice = pick({ sit: 35, loaf: 20, 'sit-bowtie': 8, walk: 27, sleep: 10, box: toBox }); break;
       case 'sit':
@@ -431,6 +440,8 @@
     press = null;
   });
 
+  const roseEarned = petCounter(); // zie petting.js
+
   function pet() {
     if (cat.mode === 'sleep') {
       bubble(pick({ '?!': 1, 'Mrrhh...': 1 }));
@@ -438,7 +449,13 @@
       return;
     }
     if (cat.mode === 'walk') startIdle('sit', rand(4, 8));
-    bubble(pick({ 'Miauw!': 3, 'Prrrr': 3, 'Mrrp!': 2, 'Nog een keer!': 1 }));
+    // Vaak geaaid: een roos als dank. Niet met honger, in de doos of midden in iets anders.
+    const calm = cat.mode === 'idle' && stage === 'full' && !paused && !cat.pose.startsWith('box-');
+    if (calm && roseEarned(Date.now())) {
+      goingToBox = false;
+      startIdle('rose-sit', 10);
+      bubble(pick({ 'Voor jou!': 2, 'Jij bent lief!': 1, 'Deze is voor jou ♥': 1, 'Speciaal geplukt!': 1 }), 2.5);
+    } else bubble(pick({ 'Miauw!': 3, 'Prrrr': 3, 'Mrrp!': 2, 'Nog een keer!': 1 }));
     for (let i = 0; i < 3; i++) setTimeout(() => floatText('♥', 'heart'), i * 180);
     cat.pulse = 1;
   }
@@ -643,6 +660,6 @@
   }
 
   if (paused) startIdle('sleep-curl', 9999);
-  else { setPose('sit'); bubble('Hoi!'); }
+  else { setPose('sit'); if (!spot) bubble('Hoi!'); }
   requestAnimationFrame(frame);
 })();

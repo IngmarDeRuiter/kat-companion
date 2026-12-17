@@ -7,10 +7,15 @@ const { Hunger } = require('./hunger');
 const icons = require('./icons');
 const { loadName, saveName } = require('./name');
 const { loadToys, saveToys, boxOnFloor } = require('./toys');
+const { wakeDetector } = require('./wake');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 }
+
+// Chromium stopt met tekenen als Windows denkt dat het venster niet zichtbaar is (scherm uit, vergrendeld)
+// en begint soms niet opnieuw: de kat bevriest dan en is niet meer op te pakken. Daarom uit.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
 // Grootte van het kat-venster (DIP). De kat staat onderaan in het midden; erboven is ruimte voor ballonnen.
 const WIN_W = 320;
@@ -78,25 +83,29 @@ function sendDisplays() {
   if (win && !win.isDestroyed()) win.webContents.send('displays-changed', info);
 }
 
-// Na slaapstand of ontgrendelen kan het venster of de renderer vastzitten (kat niet meer klikbaar).
-// Daarom krijgt de kat een heel nieuw venster.
+// Na slaapstand, ontgrendelen of een scherm dat uit was kan het venster of de renderer vastzitten (kat niet meer klikbaar).
+// Daarom krijgt de kat een heel nieuw venster, op de plek waar hij stond.
 let wakeTimer = null;
+let catSpot = null; // { x: midden, y: pootjes } voor het nieuwe venster; null = midden op het hoofdscherm
 function reviveAfterWake() {
   clearTimeout(wakeTimer);
   wakeTimer = setTimeout(() => {
     if (!screen.getAllDisplays().length) return reviveAfterWake();
     const old = win;
+    if (!old.isDestroyed()) {
+      const b = old.getBounds();
+      catSpot = { x: b.x + WIN_W / 2, y: b.y + WIN_H - 20 }; // iets boven de vloer, zodat displayAt dit scherm kiest
+    }
     createWindow(); // eerst het nieuwe: zonder vensters sluit de app af
     old.destroy();
   }, 2000); // schermen hebben na het ontwaken even nodig
 }
 
 // Elke 3 seconden: weer bovenop zetten, want Windows haalt de taakbalk soms naar voren.
-// Duurde het veel langer, dan heeft de pc geslapen (vangnet als 'resume' niet binnenkomt).
-let lastTick = Date.now();
+// Meteen ook kijken of er net iemand terug is (zie wake.js).
+const justBack = wakeDetector();
 function tick() {
-  if (Date.now() - lastTick > 30 * 1000) reviveAfterWake();
-  lastTick = Date.now();
+  if (justBack(Date.now(), powerMonitor.getSystemIdleTime())) reviveAfterWake();
   if (boxWin && !boxWin.isDestroyed()) boxWin.setAlwaysOnTop(true, 'screen-saver');
   catOnTop();
 }
@@ -419,7 +428,7 @@ ipcMain.on('move-window', (_e, x, y) => {
 
 ipcMain.handle('get-init', () => {
   setBoxInside(false); // nieuw kattenvenster (ook na slaapstand): de kat begint buiten de doos
-  return { ...displaysInfo(), paused, name: catName, box: boxInfo(), wizard: toys.wizard, winW: WIN_W, winH: WIN_H };
+  return { ...displaysInfo(), paused, name: catName, box: boxInfo(), wizard: toys.wizard, spot: catSpot, winW: WIN_W, winH: WIN_H };
 });
 
 ipcMain.handle('get-cursor', () => screen.getCursorScreenPoint());

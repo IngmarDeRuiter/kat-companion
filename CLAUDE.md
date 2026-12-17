@@ -39,7 +39,7 @@ Repo (publiek): https://github.com/IngmarDeRuiter/kat-companion
 - **Modi**: `walk`, `idle` (sit/sit-bowtie/loaf/hungry/angry), `sleep` (sleep-curl/sleep-stretch), `eat`, `held`, `fall`. Overgangen in `nextAction()` met gewogen kansen.
 - **Loopanimatie**: volgend frame per `CONFIG.stepDistance` px afgelegd, dus sneller lopen = snellere pootjes.
 - **Kijkrichting/schaal**: `SPRITES` geeft per sprite de natuurlijke kijkrichting (1 rechts, -1 links, 0 vooruit) en een schaalcorrectie (`mul`; de loopframes zijn gemaakt van `stand.png` op factor 0.536, daarom 1.87). Spiegelen met `scale(-1, 1)`.
-- **Na slaapstand** (bug: kat niet meer op te pakken): bij `powerMonitor` `resume`/`unlock-screen`, of als de 3-secondentimer >30 s stilstond, maakt het hoofdproces na 2 s een heel nieuw venster (`reviveAfterWake`). De kat begint dan weer op het hoofdscherm. De oude aanpak (`resync`, 2026-12-07) hielp niet: was de schermlijst even leeg, dan crashte `frame()` en stopte de animatielus voorgoed (nagebootst 2026-12-11). Lege lijsten worden nu genegeerd en `frame()` plant zichzelf eerst opnieuw in. Echte slaapstand is nog niet getest.
+- **Na scherm uit / vergrendelen / slaapstand** (bug: kat bevroren en niet meer op te pakken). Waarschijnlijke oorzaak (2026-12-17): Chromium's window occlusion (`CalculateNativeWinOcclusion`) zet `requestAnimationFrame` stil als Windows het venster onzichtbaar vindt, ondanks `backgroundThrottling: false`. Op de vergrendelde server bevroor een vervangend venster 4 van de 4 keer; met die functie uit (`appendSwitch` in `main.js`) 0 van de 4. Volgens Ingmar gebeurt het op zijn eigen pc als het scherm uitgaat; daarvoor geeft Electron geen signaal. **Claude Code draait op Ingmars server, niet op de pc waar hij de kat gebruikt**: energie-instellingen en logboeken daar zeggen niets over zijn pc. Vangnet: `reviveAfterWake` geeft de kat een nieuw venster op dezelfde plek (`catSpot`) bij `resume`, `unlock-screen`, of als er na minstens 60 s stilte weer muis/toetsenbord is (`wake.js`). Echt scherm uit + oppakken met de muis is op zijn eigen pc nog niet getest.
 - **Sprites laden in de .exe**: via `fs.readFileSync` + `nativeImage.createFromBuffer`, omdat dat binnen `app.asar` werkt.
 - **Starten met Windows**: geïnstalleerd gewoon het .exe-pad; bij een (oude) portable .exe `PORTABLE_EXECUTABLE_FILE`; in dev krijgt electron.exe het app-pad als argument (`loginOptions()` in `main.js`).
 
@@ -50,6 +50,11 @@ Repo (publiek): https://github.com/IngmarDeRuiter/kat-companion
 - **Tovenaar**: zeldzame pose vanuit zitten (`hungry-wizard`, "Abracadabra!"). Tray → "Tovenaarshoed op": `setSprite()` vervangt dan `walk-N` door `wizard-walk-N` en `sit`/`sit-bowtie` door `hungry-wizard`; andere poses zonder hoed.
 - Getest met de dev-versie (2026-12-13): doos verschijnt, kat loopt er verkleed heen, zit/slaapt erin, springt eruit, doos verslepen landt op de taakbalk en wordt bewaard. macOS (slepen via app-region) niet getest.
 - **Let op bij testen:** dev en geïnstalleerde versie delen `%APPDATA%\Kat` (o.a. `hunger.json`). Voor een test eerst `hunger.json` bewaren en op `{"ms":0,"explained":true}` zetten, anders verschuift de dev-kat echte iconen; daarna terugzetten.
+
+## Roos na vaak aaien (gebouwd 2026-12-16, gereleaset in v1.4.0)
+
+- 5 aaitjes (klikken) binnen een minuut → `rose-sit` (10 s, "Voor jou!" e.d.) → `rose-love` (4 s, ogen dicht, spint) → `sit`. Daarna 10 minuten geen roos. Teller in `renderer/petting.js`. Niet bij honger, pauze, slaap of in de doos.
+- De roos is geen PixelLab-plaatje: `tools/rose.js` tekent hem over `sit.png` heen, als onderdeel van `npm run sprites`.
 
 ## Naam (gebouwd 2026-12-12, gereleaset in v1.2.0)
 
@@ -80,7 +85,7 @@ De app wordt gedeeld met een vriend. Updates moeten automatisch binnenkomen, zon
 - **Zo gebouwd:** `electron-updater` in `main.js` (`setupAutoUpdates`): check 10 s na start en elke 4 uur, alleen als `app.isPackaged`. Bij `update-downloaded` zegt de kat "Nieuwe versie klaar!" en toont het tray-menu "Update installeren en herstarten"; anders installeert hij bij afsluiten. Tray toont ook de versie en "Zoek naar updates".
 - `package.json` → `build.publish`: GitHub `IngmarDeRuiter/kat-companion`, `releaseType: release` (anders maakt electron-builder een draft die niemand ziet). Release bevat `Kat-Setup-x.y.z.exe`, `.blockmap` en `latest.yml` (die laatste leest de updater).
 - **`tools/release.js`**: controleert schone werkmap → pusht en maakt tag `v<versie>` → maakt zelf een **concept**-release (`gh release create --draft`) → electron-builder uploadt daarin (`releaseType=draft`) → controleert dat `.exe`, `.blockmap` en `latest.yml` er staan → pas dan publiceren (`gh release edit --draft=false --latest`). Reden: electron-builder uploadt parallel en maakte bij v1.0.0 per bestand een eigen release (twee releases met dezelfde tag). Na publiceren kan een downloadlink een paar minuten 404 geven (GitHub-cache), dat trekt vanzelf bij.
-- Releases: v1.0.0 (2026-12-07), de eerste. v1.1.0 (2026-12-12, voeren + slaapstand-fix), alleen Windows: geen .dmg. v1.2.0 (2026-12-13, naam geven), Windows + Mac. v1.3.0 (2026-12-13, doos + tovenaar), Windows + Mac. v1.3.1 (2026-12-13, platte 2D-doos), Windows + Mac.
+- Releases: v1.0.0 (2026-12-07), de eerste. v1.1.0 (2026-12-12, voeren + slaapstand-fix), alleen Windows: geen .dmg. v1.2.0 (2026-12-13, naam geven), Windows + Mac. v1.3.0 (2026-12-13, doos + tovenaar), Windows + Mac. v1.3.1 (2026-12-13, platte 2D-doos), Windows + Mac. v1.4.0 (2026-12-17, roos + bevroren kat na scherm uit), Windows + Mac.
 - **macOS (2026-12-09):** geen electron-updater (werkt alleen ondertekend). `checkMacRelease()` vraagt via de GitHub API de laatste release op; staat daar een `.dmg` en is de tag niet `v<eigen versie>`, dan toont het menu "Download de nieuwste versie van GitHub" (opent de releasepagina). Elke release heeft dus ook een `.dmg` nodig, anders zien Mac-gebruikers niets. Sinds v1.2.0 bouwt `.github/workflows/mac.yml` (macOS-runner, arm64) die vanzelf zodra een release gepubliceerd wordt en uploadt hem erbij (duurt een paar minuten). Mislukt? Actions → Mac-dmg → Run workflow met de tag.
 - `gh` staat in `C:\Program Files\GitHub CLI\gh.exe` (geïnstalleerd 2026-12-07, ingelogd als IngmarDeRuiter).
 
@@ -171,7 +176,7 @@ Gemini/ChatGPT kunnen geen goede loopcyclus maken (8× bijna dezelfde kat, poten
 
 ## Testen
 
-`npm test` (`node --test`, map `test/`): hongerklok, naam, speelgoed (`toys.js`), iconen (nep-bureaublad) en schermlogica (`renderer/screens.js`). De rest handmatig: `npm start` en kijken. **Pas op: na 50 min zonder voeren verschuift ook de dev-versie echte iconen.** Let op: `timeout npx electron .` stopt alleen npx; Electron blijft draaien. Opruimen met `taskkill /IM electron.exe /F`.
+`npm test` (`node --test`, map `test/`): hongerklok, terug-bij-de-pc (`wake.js`), aaien, naam, speelgoed (`toys.js`), iconen (nep-bureaublad) en schermlogica (`renderer/screens.js`). De rest handmatig: `npm start` en kijken. **Pas op: na 50 min zonder voeren verschuift ook de dev-versie echte iconen.** Let op: `timeout npx electron .` stopt alleen npx; Electron blijft draaien. Opruimen met `taskkill /IM electron.exe /F`.
 
 ## Conventies
 
