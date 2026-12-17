@@ -73,6 +73,29 @@ Afgesproken aanpak:
 - **Maken in PixelLab, zoals de tovenaar**: foto of beschrijving van de echte kat → eerst `referentie-256.png` bewerken met Pixen (1 generatie) tot die kat, zelfde houding en maat → die als begin- en eindframe voor de loop (PixMiniMax, 1 generatie) → losse poses met Pixen-edit van de bestaande poses ("make this the cat from ..., keep the pose exactly the same"), ±1 generatie per pose. Doosplaatjes: Pixen-edit van `box-sit`/`box-sleep`. Drag-frames (papiertje) maakt `npm run sprites` vanzelf. Ongeveer 15 plaatjes per volledige skin.
 - `tools/extract-sprites.js` en `SPRITES`/maskers in `cat.js` moeten dan per skin werken; `mul` per skin controleren (meten zoals bij `wizard-walk`).
 
+## Plan voor v1.5.0: bol wol, begroeting, kerstmuts (akkoord 2026-12-17, nog niet gebouwd)
+
+Ingmar maakt de plaatjes zelf in PixelLab en pakt dit later op. **Niet zelf tekenen met code** (zoals bij de roos); pas bouwen als de plaatjes er zijn.
+
+- **Bol wol**: tray → neerleggen / weghalen, net als de doos. Oppakken en gooien: rolt over de taakbalk, stuitert tegen de rand, laat een draadje achter (draad tekent de code). De kat rent erachteraan en tikt ertegen, na een paar keer is hij moe en gaat hij slapen. Af en toe verstrikt: "Help?".
+- **Begroeting**: "Goeiemorgen!" of "Je bent er weer!" als je terugkomt. Haakt aan op `wakeDetector` (`wake.js`), maar pas na langere afwezigheid, niet al na 60 s. Geen plaatjes nodig.
+- **Kerstmuts**: in december vanzelf op, werkt als de tovenaarshoed (`WIZARD` in `cat.js`). Let op samenhang met het skins-plan hierboven.
+
+Plaatjes (naar `pixellab/`, 256×256, Remove background aan; ±7 generaties):
+
+| Bestand | Hoe | Prompt |
+|---|---|---|
+| `yarn.png` | Create image → Pixen, View = Side | *Pixel art ball of red yarn, perfectly round, visible wound threads, black outline, flat side view, about a quarter of the image wide. No loose thread, no shadow, no floor, no text, nothing else in the image.* |
+| `play.png` | Edit image → Pixen op `referentie-256.png` | *Make this cat playfully swat with one front paw raised forward, other legs on the ground, excited eyes. Keep the face, fur, colors, size, viewing angle, outline and pixel art style exactly the same. Facing right. No ball, no shadow, no floor, no text.* |
+| `tangled.png` | Edit image → Pixen op `referentie-256.png` | *Make this cat sit tangled up in loose red yarn wrapped around its body and paws, with a confused look. Keep the face, fur, colors, size, outline and pixel art style exactly the same. Facing right. No shadow, no floor, no text.* |
+| `santa-stand.png` | Edit image → Pixen op `referentie-256.png` | *Add a red Santa hat with white fluffy trim and a white pompom on the cat's head, between the ears. Keep the cat exactly the same: same pose, face, fur, colors, size, outline and pixel art style. No shadow, no floor, no text.* |
+| `santa-loop-8-frames.png` | Animate → PixMiniMax, `santa-stand.png` als begin- en eindframe | zelfde instellingen als de gewone loop |
+| `santa-sit.png` | Edit image → Pixen op `sprites/sit.png` (op een vierkant transparant vlak, niet uitrekken) | zelfde prompt als `santa-stand.png` |
+
+Controleren bij de kerstmuts: Remove background kan het wit weghalen (bont en pompon). Dan die stap uitlaten.
+
+Andere ideeën, nog niet besloten: dag/nacht-ritme, cadeautje neerleggen, laserpen, over vensters lopen, tweede kat.
+
 ## Automatische updates (gebouwd 2026-12-07)
 
 De app wordt gedeeld met een vriend. Updates moeten automatisch binnenkomen, zonder steeds een nieuw bestand te sturen. Gekozen aanpak:
