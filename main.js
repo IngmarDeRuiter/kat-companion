@@ -146,7 +146,20 @@ function buildTrayMenu() {
       checked: login,
       click: (item) => app.setLoginItemSettings({ ...loginOptions(), openAtLogin: item.checked }),
     },
-    ...(process.platform === 'win32' ? [{ label: 'Iconen terugzetten', click: restoreIcons }] : []),
+    ...(process.platform === 'win32' ? [
+      {
+        label: 'Iconen verschuiven bij honger',
+        type: 'checkbox',
+        checked: toys.prank,
+        click: (item) => {
+          toys.prank = item.checked;
+          if (!toys.prank) prankSteps = []; // een grap die bezig is stopt
+          saveToysSafe();
+          send('prank-setting', toys.prank);
+        },
+      },
+      { label: 'Iconen terugzetten', click: restoreIcons },
+    ] : []),
     { type: 'separator' },
     updateStatus === 'ready'
       ? { label: 'Update installeren en herstarten', click: () => autoUpdater.quitAndInstall() }
@@ -238,7 +251,7 @@ function setupHunger() {
   hunger = new Hunger(path.join(app.getPath('userData'), 'hunger.json'));
   setInterval(() => {
     pushHunger();
-    if (process.platform === 'win32' && !paused && hunger.prankDue()) prankIcons();
+    if (process.platform === 'win32' && toys.prank && !paused && hunger.prankDue()) prankIcons();
   }, 10 * 1000);
   setInterval(() => hunger.save(), 60 * 1000); // Windows sluit af zonder before-quit
   app.on('before-quit', () => hunger.save());
@@ -430,7 +443,7 @@ ipcMain.on('move-window', (_e, x, y) => {
 
 ipcMain.handle('get-init', () => {
   setBoxInside(false); // nieuw kattenvenster (ook na slaapstand): de kat begint buiten de doos
-  return { ...displaysInfo(), paused, name: catName, box: boxInfo(), wizard: toys.wizard, tour: !toys.toured, spot: catSpot, winW: WIN_W, winH: WIN_H };
+  return { ...displaysInfo(), paused, name: catName, box: boxInfo(), wizard: toys.wizard, prank: toys.prank, tour: !toys.toured, spot: catSpot, winW: WIN_W, winH: WIN_H };
 });
 
 ipcMain.handle('get-cursor', () => screen.getCursorScreenPoint());

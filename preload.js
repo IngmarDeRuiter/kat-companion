@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('catApi', {
   toured: () => ipcRenderer.send('toured'),
   onTour: (cb) => ipcRenderer.on('tour', () => cb()),
   onHunger: (cb) => ipcRenderer.on('hunger', (_e, h) => cb(h)),
+  onPrankSetting: (cb) => ipcRenderer.on('prank-setting', (_e, on) => cb(on)),
   onPrank: (cb) => ipcRenderer.on('prank', (_e, steps) => cb(steps)),
   prankStep: (i) => ipcRenderer.invoke('prank-step', i),
   onSay: (cb) => ipcRenderer.on('say', (_e, text) => cb(text)),

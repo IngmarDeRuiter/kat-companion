@@ -103,6 +103,7 @@
   const spot = init.spot && screens.displays.some((d) => inX(d, init.spot.x)) ? init.spot : null;
   if (spot) { cat.x = spot.x; cat.y = spot.y; }
   let paused = init.paused;
+  let canPrank = api.canPrank && init.prank; // iconen-grap staat aan (tray-menu)
   let stage = 'full';        // 'full' | 'hungry' | 'angry', komt uit het hoofdproces (hunger.js)
   let explaining = null;     // lopende timers als de kat iets uitlegt (rondleiding of voeren)
   let sneak = null;          // lopende icoon-grap: { steps, i, carrying, busy, x, y }
@@ -210,7 +211,7 @@
   // Honger: om en om mopperen (met het lege bakje naast zich) en naar de muis lopen.
   const GRUMBLES = {
     hungry: { 'Miauw...': 3, 'Ik heb honger!': 3, 'Mijn bakje is leeg...': 2, 'Brokjes?': 2 },
-    angry: { 'MIAUW!': 3, 'Grrr...': 3, 'Ik wil NU eten!': 2, 'Hssss!': 2, 'Pas op je iconen...': api.canPrank ? 1 : 0 },
+    angry: { 'MIAUW!': 3, 'Grrr...': 3, 'Ik wil NU eten!': 2, 'Hssss!': 2, 'Pas op je iconen...': canPrank ? 1 : 0 },
   };
   function beHungry() {
     if (cat.pose === stage) { chaseCursor(); return; }
@@ -231,7 +232,7 @@
   // De eerste keer: uitleggen wat er gaat gebeuren. Pas daarna mag hij aan de iconen zitten.
   function explain() {
     const lines = ['Ik heb honger!', 'Klik op mijn bakje om me te voeren', 'Doe je dat niet, dan word ik boos...'];
-    if (api.canPrank) lines.push('...en dan verschuif ik je iconen!', 'Je bestanden blijven veilig, hoor', 'Terugzetten kan via het kat-icoon');
+    if (canPrank) lines.push('...en dan verschuif ik je iconen!', 'Je bestanden blijven veilig, hoor', 'Terugzetten kan via het kat-icoon');
     tell(lines, stage, api.explained);
   }
 
@@ -531,6 +532,10 @@
     if (on) { bubble('Tadaa!'); sparkle(); } else bubble('Hoed af');
   });
   api.onTour(tour);
+  api.onPrankSetting((on) => {
+    canPrank = api.canPrank && on;
+    GRUMBLES.angry['Pas op je iconen...'] = canPrank ? 1 : 0;
+  });
   if (init.tour && !paused) setTimeout(tour, 3000); // eerst landen op de taakbalk
   api.onCallCat(() => {
     dropOnPrimary();

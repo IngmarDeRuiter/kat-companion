@@ -2,14 +2,15 @@
 const fs = require('fs');
 const { displayAt, floorOf } = require('./renderer/screens');
 
-// box: { x: midden, y: vloer } of null; wizard: verkleed of niet; toured: rondleiding gezien.
+// box: { x: midden, y: vloer } of null; wizard: verkleed of niet; toured: rondleiding gezien;
+// prank: iconen verschuiven bij honger (standaard aan).
 function loadToys(file) {
   try {
     const t = JSON.parse(fs.readFileSync(file, 'utf8'));
     const box = t.box && Number.isFinite(t.box.x) && Number.isFinite(t.box.y) ? { x: t.box.x, y: t.box.y } : null;
-    return { box, wizard: t.wizard === true, toured: t.toured === true };
+    return { box, wizard: t.wizard === true, toured: t.toured === true, prank: t.prank !== false };
   } catch {
-    return { box: null, wizard: false, toured: false };
+    return { box: null, wizard: false, toured: false, prank: true };
   }
 }
 
