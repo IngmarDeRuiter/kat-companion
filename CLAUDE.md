@@ -94,6 +94,12 @@ Plaatjes (naar `pixellab/`, 256×256, Remove background aan; ±7 generaties):
 
 Controleren bij de kerstmuts: Remove background kan het wit weghalen (bont en pompon). Dan die stap uitlaten.
 
+**Gemaakt 2026-12-18 (door Claude via Chrome), staan in `pixellab/`; code nog niet gebouwd.** Afwijkingen van de tabel:
+- Remove background liet het wit van de muts heel; geen probleem.
+- `yarn.png`: de prompt uit de tabel gaf een donkere, drukke bol die het hele vlak vulde. Gebruikt: Detail = *Low detail* en *small cute ... bright red yarn ... lots of empty space*. Pixen tekent **altijd een los draadje** rechtsonder, ook met "no loose end, no string" (3 pogingen). Bij het bouwen het draadje wegknippen (alles buiten de cirkel) of laten aansluiten op de draad die de code tekent.
+- `santa-sit.png`: PixelLab accepteert maximaal 256×256. `sit.png` (309×376) is eerst op een vierkant vlak gezet en verkleind naar 256 (factor 0,681), dus `mul` ≈ 1/0,681 ≈ 1,47 i.p.v. 1. Na `npm run sprites` controleren door te meten.
+- `santa-loop-8-frames.png`: PixMiniMax, Camera Side, Direction East, 8 frames, beschrijving *slow relaxed walk cycle to the right, legs clearly alternating, head, hat and tail steady*.
+
 Andere ideeën, nog niet besloten: dag/nacht-ritme, cadeautje neerleggen, laserpen, over vensters lopen, tweede kat.
 
 ## Automatische updates (gebouwd 2026-12-07)
