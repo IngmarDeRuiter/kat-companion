@@ -54,7 +54,8 @@
       "target": "dmg",
       "icon": "build/icon-mac.png",
       "category": "public.app-category.entertainment",
-      "identity": null
+      "identity": "-",
+      "hardenedRuntime": false
     },
     "dmg": {
       "artifactName": "Kat-${version}-${arch}.${ext}"
