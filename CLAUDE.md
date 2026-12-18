@@ -9,7 +9,7 @@ Repo (publiek): https://github.com/IngmarDeRuiter/kat-companion
 - `npm start` — start de kat vanuit de broncode
 - `npm run sprites` — knipt poses + loopframes opnieuw uit de bronafbeeldingen naar `sprites/`
 - `npm run dist` — bouwt lokaal `dist/Kat-Setup-<versie>.exe` (installer), publiceert niets
-- `npm run dist:mac` — bouwt op een Mac `dist/Kat-<versie>-arm64.dmg` (niet ondertekend, gebruikt `build/icon-mac.png`, 512 px)
+- `npm run dist:mac` — bouwt op een Mac `dist/Kat-<versie>-arm64.dmg` (ad-hoc ondertekend, gebruikt `build/icon-mac.png`, 512 px)
 - `npm run release` — bouwt en publiceert een release op GitHub (`tools/release.js`, haalt het token uit `gh auth token`). **Eerst `version` in `package.json` ophogen**, anders pikken geïnstalleerde katten hem niet op.
 - Dubbelklik `Start Kat.vbs` — start de dev-versie zonder consolevenster
 - Afsluiten / pauze / "Starten met Windows" / terugroepen: via het kat-icoon in het systeemvak (tray)
@@ -115,6 +115,29 @@ Controleren bij de kerstmuts: Remove background kan het wit weghalen (bont en po
 
 Andere ideeën, nog niet besloten: dag/nacht-ritme, cadeautje neerleggen, laserpen, over vensters lopen, tweede kat.
 
+## Wensen voor latere versies (genoteerd 2026-12-18, nog niet besloten of gebouwd)
+
+### Geluiden
+- Miauw bij aaien, spinnen bij de roos, blazen als hij boos is, knabbelen bij eten, plofje bij landen, misschien een belletje bij de bol wol.
+- **Standaard uit**, of heel zacht: een bureaubladkat die onverwacht geluid maakt is snel irritant. Tray → "Geluid aan" (vinkje) en misschien een volumeschuif. Opslaan in `toys.json` of een eigen `settings.json`.
+- Afspelen in de renderer met `new Audio()` (bestanden in `sounds/`, toevoegen aan `build.files`). Niet tijdens pauze; spinnen loopt door zolang de pose duurt.
+- **Herkomst**: alleen geluiden met een vrije licentie (bv. CC0 van freesound.org) of zelf opnemen (Ingmars eigen katten!). Bron en licentie per bestand noteren, want de repo is publiek.
+- Open: welke momenten, en zelf opnemen of downloaden.
+
+### Meerdere talen: Engels, Nederlands, Noors, Oekraïens
+- Alle teksten (ballonnen, tray-menu, naamvenster, rondleiding, uitleg) uit de code halen naar één bestand per taal: `locales/nl.json`, `en.json`, `no.json`, `uk.json`. Een functie `t('sleutel')`; voor `pick()` per sleutel een lijst met varianten. Ontbreekt een tekst, dan Engels.
+- Taal: standaard `app.getLocale()` (Windows-taal), tray → submenu "Taal" om te kiezen. Opslaan in de instellingen. Na wisselen het tray-menu opnieuw opbouwen.
+- Noors = Bokmål (`nb`; `app.getLocale()` geeft `nb` of `no`). Oekraïens is Cyrillisch: controleren of het lettertype in de ballonnen dat goed toont.
+- Vertalen kan Claude, maar laat Noors en Oekraïens nakijken door iemand die de taal spreekt (grapjes en kattengeluiden vertalen niet letterlijk). Vraag voor wie de talen zijn.
+- `README.md` en de installer ook vertalen? Nog bespreken.
+- Test: alle taalbestanden hebben dezelfde sleutels (`node --test`).
+
+### Meerdere katten
+Twee betekenissen, eerst met Ingmar afspreken welke (of beide):
+1. **Kiezen welke kat**: dat is het skins-plan hierboven (één tegelijk). Daar zijn de plaatjes het meeste werk.
+2. **Meerdere katten tegelijk op het scherm**, bv. al zijn echte katten. Bouwt voort op de skins. Technisch: per kat een eigen venster, of één groter venster met meerdere katten. Per kat een eigen naam, honger en plek. Samen dingen doen: achter elkaar aan rennen, samen slapen, vechten om de doos of de bol wol. Tray → katten toevoegen/weghalen. Wie voert wie, en doet elke kat dan de iconen-grap?
+- Volgorde: eerst skins, dan pas meerdere tegelijk.
+
 ## Automatische updates (gebouwd 2026-12-07)
 
 De app wordt gedeeld met een vriend. Updates moeten automatisch binnenkomen, zonder steeds een nieuw bestand te sturen. Gekozen aanpak:
@@ -127,7 +150,7 @@ De app wordt gedeeld met een vriend. Updates moeten automatisch binnenkomen, zon
 - **Zo gebouwd:** `electron-updater` in `main.js` (`setupAutoUpdates`): check 10 s na start en elke 4 uur, alleen als `app.isPackaged`. Bij `update-downloaded` zegt de kat "Nieuwe versie klaar!" en toont het tray-menu "Update installeren en herstarten"; anders installeert hij bij afsluiten. Tray toont ook de versie en "Zoek naar updates".
 - `package.json` → `build.publish`: GitHub `IngmarDeRuiter/kat-companion`, `releaseType: release` (anders maakt electron-builder een draft die niemand ziet). Release bevat `Kat-Setup-x.y.z.exe`, `.blockmap` en `latest.yml` (die laatste leest de updater).
 - **`tools/release.js`**: controleert schone werkmap → pusht en maakt tag `v<versie>` → maakt zelf een **concept**-release (`gh release create --draft`) → electron-builder uploadt daarin (`releaseType=draft`) → controleert dat `.exe`, `.blockmap` en `latest.yml` er staan → pas dan publiceren (`gh release edit --draft=false --latest`). Reden: electron-builder uploadt parallel en maakte bij v1.0.0 per bestand een eigen release (twee releases met dezelfde tag). Na publiceren kan een downloadlink een paar minuten 404 geven (GitHub-cache), dat trekt vanzelf bij.
-- Releases: v1.0.0 (2026-12-07), de eerste. v1.1.0 (2026-12-12, voeren + slaapstand-fix), alleen Windows: geen .dmg. v1.2.0 (2026-12-13, naam geven), Windows + Mac. v1.3.0 (2026-12-13, doos + tovenaar), Windows + Mac. v1.3.1 (2026-12-13, platte 2D-doos), Windows + Mac. v1.4.0 (2026-12-17, roos + bevroren kat na scherm uit), Windows + Mac. v1.4.1 (2026-12-18, rondleiding), Windows + Mac. v1.4.2 (2026-12-18, iconen-grap uit te zetten, README voor vrienden), Windows + Mac. v1.5.0 (2026-12-18, bol wol, kerstmuts, begroeting), Windows + Mac.
+- Releases: v1.0.0 (2026-12-07), de eerste. v1.1.0 (2026-12-12, voeren + slaapstand-fix), alleen Windows: geen .dmg. v1.2.0 (2026-12-13, naam geven), Windows + Mac. v1.3.0 (2026-12-13, doos + tovenaar), Windows + Mac. v1.3.1 (2026-12-13, platte 2D-doos), Windows + Mac. v1.4.0 (2026-12-17, roos + bevroren kat na scherm uit), Windows + Mac. v1.4.1 (2026-12-18, rondleiding), Windows + Mac. v1.4.2 (2026-12-18, iconen-grap uit te zetten, README voor vrienden), Windows + Mac. v1.5.0 (2026-12-18, bol wol, kerstmuts, begroeting), Windows + Mac. v1.5.1 (2026-12-18, Mac-app ad-hoc ondertekend), Windows + Mac.
 - **macOS (2026-12-09):** geen electron-updater (werkt alleen ondertekend). `checkMacRelease()` vraagt via de GitHub API de laatste release op; staat daar een `.dmg` en is de tag niet `v<eigen versie>`, dan toont het menu "Download de nieuwste versie van GitHub" (opent de releasepagina). Elke release heeft dus ook een `.dmg` nodig, anders zien Mac-gebruikers niets. Sinds v1.2.0 bouwt `.github/workflows/mac.yml` (macOS-runner, arm64) die vanzelf zodra een release gepubliceerd wordt en uploadt hem erbij (duurt een paar minuten). Mislukt? Actions → Mac-dmg → Run workflow met de tag.
 - `gh` staat in `C:\Program Files\GitHub CLI\gh.exe` (geïnstalleerd 2026-12-07, ingelogd als IngmarDeRuiter).
 
@@ -136,6 +159,7 @@ De app wordt gedeeld met een vriend. Updates moeten automatisch binnenkomen, zon
 Kan wel, Electron werkt ook op macOS. Aandachtspunten:
 - **Bouwen kan niet op Windows.** Nodig: een Mac, of gratis via GitHub Actions (macOS-runner); past bij de GitHub-repo voor de updates.
 - **Zonder Apple Developer-account (€99/jaar) geen ondertekening/notarisatie.** macOS blokkeert de app dan ("beschadigd"/"kan niet worden geopend"); omzeilen via rechtsklik → Open of `xattr` in Terminal. Te doen voor één vriend, onhandig voor breder delen.
+- **Ad-hoc ondertekenen (2026-12-18, v1.5.1):** tot v1.5.0 stond `mac.identity` op `null`: helemaal niet ondertekend, en dan noemt macOS op Apple Silicon de app "beschadigd" (alleen `xattr -cr /Applications/Kat.app` helpt). Nu `identity: "-"` (ad-hoc, gratis) en `hardenedRuntime: false` (anders weigert library validation de ad-hoc app). Eerste keer openen geeft dan "Apple kan niet controleren...": Gereed → Systeeminstellingen → Privacy en beveiliging → Open toch. Getest: CI-bouw tekent met `identityName=-`; op een echte Mac nog niet. Het `gh`-token op de server mag geen workflow-bestanden pushen (geen `workflow`-scope), daarom staat de instelling in `package.json` en niet in `mac.yml`.
 - **Auto-updates op macOS werken alleen met een ondertekende app**, dus ook pas met dat account.
 - **Code-aanpassingen (klein):** vloer = boven het Dock (`workArea` werkt al zo), tray-icoon → menubalk (16 px template-icoon), "Starten met Windows" → "Starten bij inloggen" (`setLoginItemSettings` werkt ook op macOS, maar zonder `PORTABLE_EXECUTABLE_FILE`/args-logica), `alwaysOnTop`-niveau en verbergen uit het Dock (`app.dock.hide()`) controleren.
 
