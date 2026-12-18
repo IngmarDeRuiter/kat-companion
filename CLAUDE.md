@@ -138,6 +138,13 @@ Twee betekenissen, eerst met Ingmar afspreken welke (of beide):
 2. **Meerdere katten tegelijk op het scherm**, bv. al zijn echte katten. Bouwt voort op de skins. Technisch: per kat een eigen venster, of één groter venster met meerdere katten. Per kat een eigen naam, honger en plek. Samen dingen doen: achter elkaar aan rennen, samen slapen, vechten om de doos of de bol wol. Tray → katten toevoegen/weghalen. Wie voert wie, en doet elke kat dan de iconen-grap?
 - Volgorde: eerst skins, dan pas meerdere tegelijk.
 
+### Verborgen taakbalk (Windows, gemeld 2026-12-18, nog niet opgelost)
+- Windows kan de taakbalk automatisch verbergen (Instellingen → Persoonlijke instellingen → Taakbalk → "Taakbalk automatisch verbergen"). Daar houdt de kat nog geen rekening mee.
+- Dan is de `workArea` (bijna) het hele scherm, dus de vloer (`floorOf` in `renderer/screens.js`) ligt helemaal onderaan. Schuift de taakbalk omhoog, dan staat de kat ervoor (`alwaysOnTop` op niveau `screen-saver`), over de knoppen heen. Ook de doos (`boxOnFloor` in `toys.js`), het bakje en de bol wol gebruiken die vloer.
+- Nog uitzoeken op een pc met verborgen taakbalk: wat `workArea` dan precies geeft (soms een strookje van 1-2 px) en of `display-metrics-changed` komt bij aan- en uitzetten.
+- Mogelijke aanpak: de verborgen taakbalk herkennen (via `SHAppBarMessage`/`ABM_GETSTATE` in PowerShell, zoals `icons.ps1`, of omdat `workArea` gelijk is aan `bounds`) en dan opzij springen of even omhoog gaan zodra de taakbalk tevoorschijn komt. Of gewoon onderaan blijven, maar dan klikken laten doorgaan naar de taakbalk. Eerst met Ingmar kiezen.
+- Op macOS geldt hetzelfde voor een verborgen Dock; nog niet bekeken.
+
 ## Automatische updates (gebouwd 2026-12-07)
 
 De app wordt gedeeld met een vriend. Updates moeten automatisch binnenkomen, zonder steeds een nieuw bestand te sturen. Gekozen aanpak:
