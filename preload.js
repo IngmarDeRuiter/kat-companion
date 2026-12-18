@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('catApi', {
   canPrank: process.platform === 'win32', // iconen verschuiven kan alleen op Windows
   fed: () => ipcRenderer.send('fed'),
   explained: () => ipcRenderer.send('explained'),
+  toured: () => ipcRenderer.send('toured'),
+  onTour: (cb) => ipcRenderer.on('tour', () => cb()),
   onHunger: (cb) => ipcRenderer.on('hunger', (_e, h) => cb(h)),
   onPrank: (cb) => ipcRenderer.on('prank', (_e, steps) => cb(steps)),
   prankStep: (i) => ipcRenderer.invoke('prank-step', i),

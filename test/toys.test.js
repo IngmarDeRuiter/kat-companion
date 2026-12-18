@@ -20,17 +20,17 @@ const all = [left, main, above];
 
 test('opslaan en weer inlezen', (t) => {
   const file = tmpFile(t);
-  assert.deepEqual(loadToys(file), { box: null, wizard: false }); // nog geen bestand
-  saveToys(file, { box: { x: 500, y: 1043 }, wizard: true });
-  assert.deepEqual(loadToys(file), { box: { x: 500, y: 1043 }, wizard: true });
+  assert.deepEqual(loadToys(file), { box: null, wizard: false, toured: false }); // nog geen bestand
+  saveToys(file, { box: { x: 500, y: 1043 }, wizard: true, toured: true });
+  assert.deepEqual(loadToys(file), { box: { x: 500, y: 1043 }, wizard: true, toured: true });
 });
 
 test('kapot of vreemd bestand: standaard', (t) => {
   const file = tmpFile(t);
   fs.writeFileSync(file, '{kapot');
-  assert.deepEqual(loadToys(file), { box: null, wizard: false });
+  assert.deepEqual(loadToys(file), { box: null, wizard: false, toured: false });
   fs.writeFileSync(file, JSON.stringify({ box: { x: 'a' }, wizard: 'ja' }));
-  assert.deepEqual(loadToys(file), { box: null, wizard: false });
+  assert.deepEqual(loadToys(file), { box: null, wizard: false, toured: false });
 });
 
 test('doos landt op de vloer van het scherm eronder', () => {

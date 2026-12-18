@@ -131,6 +131,7 @@ function buildTrayMenu() {
       },
     },
     { label: catName ? `Naam: ${catName} (wijzigen...)` : 'Naam geven...', click: openNameWindow },
+    { label: 'Rondleiding', click: () => send('tour') },
     { label: 'Naar het hoofdscherm roepen', click: () => win.webContents.send('call-cat') },
     toys.box ? { label: 'Doos weghalen', click: removeBox } : { label: 'Doos neerzetten', click: putBoxNearCat },
     {
@@ -412,6 +413,7 @@ ipcMain.handle('prank-step', (_e, i) => {
   return job;
 });
 ipcMain.on('explained', () => hunger.markExplained());
+ipcMain.on('toured', () => { toys.toured = true; saveToysSafe(); });
 
 ipcMain.on('set-ignore-mouse', (_e, ignore) => {
   if (!win || win.isDestroyed()) return;
@@ -428,7 +430,7 @@ ipcMain.on('move-window', (_e, x, y) => {
 
 ipcMain.handle('get-init', () => {
   setBoxInside(false); // nieuw kattenvenster (ook na slaapstand): de kat begint buiten de doos
-  return { ...displaysInfo(), paused, name: catName, box: boxInfo(), wizard: toys.wizard, spot: catSpot, winW: WIN_W, winH: WIN_H };
+  return { ...displaysInfo(), paused, name: catName, box: boxInfo(), wizard: toys.wizard, tour: !toys.toured, spot: catSpot, winW: WIN_W, winH: WIN_H };
 });
 
 ipcMain.handle('get-cursor', () => screen.getCursorScreenPoint());

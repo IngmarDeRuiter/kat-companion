@@ -39,7 +39,7 @@ Repo (publiek): https://github.com/IngmarDeRuiter/kat-companion
 - **Modi**: `walk`, `idle` (sit/sit-bowtie/loaf/hungry/angry), `sleep` (sleep-curl/sleep-stretch), `eat`, `held`, `fall`. Overgangen in `nextAction()` met gewogen kansen.
 - **Loopanimatie**: volgend frame per `CONFIG.stepDistance` px afgelegd, dus sneller lopen = snellere pootjes.
 - **Kijkrichting/schaal**: `SPRITES` geeft per sprite de natuurlijke kijkrichting (1 rechts, -1 links, 0 vooruit) en een schaalcorrectie (`mul`; de loopframes zijn gemaakt van `stand.png` op factor 0.536, daarom 1.87). Spiegelen met `scale(-1, 1)`.
-- **Na scherm uit / vergrendelen / slaapstand** (bug: kat bevroren en niet meer op te pakken). Waarschijnlijke oorzaak (2026-12-17): Chromium's window occlusion (`CalculateNativeWinOcclusion`) zet `requestAnimationFrame` stil als Windows het venster onzichtbaar vindt, ondanks `backgroundThrottling: false`. Op de vergrendelde server bevroor een vervangend venster 4 van de 4 keer; met die functie uit (`appendSwitch` in `main.js`) 0 van de 4. Volgens Ingmar gebeurt het op zijn eigen pc als het scherm uitgaat; daarvoor geeft Electron geen signaal. **Claude Code draait op Ingmars server, niet op de pc waar hij de kat gebruikt**: energie-instellingen en logboeken daar zeggen niets over zijn pc. Vangnet: `reviveAfterWake` geeft de kat een nieuw venster op dezelfde plek (`catSpot`) bij `resume`, `unlock-screen`, of als er na minstens 60 s stilte weer muis/toetsenbord is (`wake.js`). Echt scherm uit + oppakken met de muis is op zijn eigen pc nog niet getest.
+- **Na scherm uit / vergrendelen / slaapstand** (bug: kat bevroren en niet meer op te pakken). Waarschijnlijke oorzaak (2026-12-17): Chromium's window occlusion (`CalculateNativeWinOcclusion`) zet `requestAnimationFrame` stil als Windows het venster onzichtbaar vindt, ondanks `backgroundThrottling: false`. Op de vergrendelde server bevroor een vervangend venster 4 van de 4 keer; met die functie uit (`appendSwitch` in `main.js`) 0 van de 4. Volgens Ingmar gebeurt het op zijn eigen pc als het scherm uitgaat; daarvoor geeft Electron geen signaal. **Claude Code draait soms op Ingmars server, soms op zijn eigen pc** (hij wisselt; via de server meestal met Remote Control vanaf zijn telefoon). Eerst kijken waar: `hostname`; zijn pc is `DESKTOP-T2462MJ` (B550M-moederbord). Op de server zeggen energie-instellingen, logboeken en schermafdrukken niets over zijn pc; op de pc kan Claude wel zelf kijken (schermafdruk via PowerShell `-Command`, scripts uitvoeren staat uit). Vangnet: `reviveAfterWake` geeft de kat een nieuw venster op dezelfde plek (`catSpot`) bij `resume`, `unlock-screen`, of als er na minstens 60 s stilte weer muis/toetsenbord is (`wake.js`). Echt scherm uit + oppakken met de muis is op zijn eigen pc nog niet getest.
 - **Sprites laden in de .exe**: via `fs.readFileSync` + `nativeImage.createFromBuffer`, omdat dat binnen `app.asar` werkt.
 - **Starten met Windows**: geïnstalleerd gewoon het .exe-pad; bij een (oude) portable .exe `PORTABLE_EXECUTABLE_FILE`; in dev krijgt electron.exe het app-pad als argument (`loginOptions()` in `main.js`).
 
@@ -55,6 +55,12 @@ Repo (publiek): https://github.com/IngmarDeRuiter/kat-companion
 
 - 5 aaitjes (klikken) binnen een minuut → `rose-sit` (10 s, "Voor jou!" e.d.) → `rose-love` (4 s, ogen dicht, spint) → `sit`. Daarna 10 minuten geen roos. Teller in `renderer/petting.js`. Niet bij honger, pauze, slaap of in de doos.
 - De roos is geen PixelLab-plaatje: `tools/rose.js` tekent hem over `sit.png` heen, als onderdeel van `npm run sprites`.
+
+## Rondleiding (gebouwd 2026-12-18, nog niet gereleaset)
+
+- Bij de eerste start (3 s na het landen) legt de kat in 7 ballonnen uit: aaien, slepen/gooien, ander scherm, tray-menu, naam/doos, voeren. Daarna `toured: true` in `toys.json`; tray → "Rondleiding" speelt hem opnieuw af. Ook bestaande gebruikers krijgen hem één keer na de update.
+- `tell(lines, pose, done)` in `cat.js` speelt ballonreeksen af; de honger-uitleg (`explain()`) gebruikt hem ook en wacht zolang er een reeks loopt.
+- Getest met de dev-versie (2026-12-18): geen fouten, `toured` wordt opgeslagen. Uiterlijk gecontroleerd met schermafdrukken op Ingmars pc.
 
 ## Naam (gebouwd 2026-12-12, gereleaset in v1.2.0)
 

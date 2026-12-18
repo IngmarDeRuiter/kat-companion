@@ -104,7 +104,7 @@
   if (spot) { cat.x = spot.x; cat.y = spot.y; }
   let paused = init.paused;
   let stage = 'full';        // 'full' | 'hungry' | 'angry', komt uit het hoofdproces (hunger.js)
-  let explaining = null;     // lopende timers als de kat voor het eerst uitlegt hoe voeren werkt
+  let explaining = null;     // lopende timers als de kat iets uitlegt (rondleiding of voeren)
   let sneak = null;          // lopende icoon-grap: { steps, i, carrying, busy, x, y }
   let bowlRect = null;       // plek van het etensbakje in het venster (null = geen bakje)
   let lastRect = { left: 0, top: 0, w: 0, h: 0, flip: false };
@@ -232,10 +232,30 @@
   function explain() {
     const lines = ['Ik heb honger!', 'Klik op mijn bakje om me te voeren', 'Doe je dat niet, dan word ik boos...'];
     if (api.canPrank) lines.push('...en dan verschuif ik je iconen!', 'Je bestanden blijven veilig, hoor', 'Terugzetten kan via het kat-icoon');
+    tell(lines, stage, api.explained);
+  }
+
+  // Zittend een reeks ballonnen afspelen; daarna done(). Honger-uitleg wacht zolang dit loopt.
+  function tell(lines, pose, done) {
+    if (explaining) explaining.forEach(clearTimeout);
     const SECONDS = 3.5;
-    startIdle(stage, lines.length * SECONDS);
+    startIdle(pose, lines.length * SECONDS);
     explaining = lines.map((line, i) => setTimeout(() => bubble(line, SECONDS), i * SECONDS * 1000));
-    explaining.push(setTimeout(() => { explaining = null; api.explained(); }, lines.length * SECONDS * 1000));
+    explaining.push(setTimeout(() => { explaining = null; done(); }, lines.length * SECONDS * 1000));
+  }
+
+  // Rondleiding: bij de eerste start vanzelf, daarna via het tray-menu.
+  function tour() {
+    const where = navigator.platform.startsWith('Mac') ? 'in de menubalk' : 'rechtsonder bij de klok';
+    tell([
+      catName ? `Hoi! Ik ben ${catName}` : 'Hoi! Ik ben je nieuwe kat',
+      'Klik op me om me te aaien',
+      'Sleep me om me op te pakken, of gooi me!',
+      'Zo kan ik ook naar een ander scherm',
+      `Mijn menu zit in het kat-icoon ${where}`,
+      'Daar geef je me een naam of zet je een doos neer',
+      'En vergeet me niet te voeren...',
+    ], 'sit', api.toured);
   }
 
   // ---------- Iconen verslepen: over het bureaublad naar een icoon en ermee naar de plek van een ander ----------
@@ -510,6 +530,8 @@
     setSprite(cat.base);
     if (on) { bubble('Tadaa!'); sparkle(); } else bubble('Hoed af');
   });
+  api.onTour(tour);
+  if (init.tour && !paused) setTimeout(tour, 3000); // eerst landen op de taakbalk
   api.onCallCat(() => {
     dropOnPrimary();
     bubble('Ik kom!');
