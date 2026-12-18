@@ -20,17 +20,17 @@ const all = [left, main, above];
 
 test('opslaan en weer inlezen', (t) => {
   const file = tmpFile(t);
-  assert.deepEqual(loadToys(file), { box: null, wizard: false, toured: false, prank: true }); // nog geen bestand
-  saveToys(file, { box: { x: 500, y: 1043 }, wizard: true, toured: true, prank: false });
-  assert.deepEqual(loadToys(file), { box: { x: 500, y: 1043 }, wizard: true, toured: true, prank: false });
+  assert.deepEqual(loadToys(file), { box: null, wizard: false, toured: false, prank: true, yarn: null }); // nog geen bestand
+  saveToys(file, { box: { x: 500, y: 1043 }, wizard: true, toured: true, prank: false, yarn: { x: -300 } });
+  assert.deepEqual(loadToys(file), { box: { x: 500, y: 1043 }, wizard: true, toured: true, prank: false, yarn: { x: -300 } });
 });
 
 test('kapot of vreemd bestand: standaard', (t) => {
   const file = tmpFile(t);
   fs.writeFileSync(file, '{kapot');
-  assert.deepEqual(loadToys(file), { box: null, wizard: false, toured: false, prank: true });
-  fs.writeFileSync(file, JSON.stringify({ box: { x: 'a' }, wizard: 'ja' }));
-  assert.deepEqual(loadToys(file), { box: null, wizard: false, toured: false, prank: true });
+  assert.deepEqual(loadToys(file), { box: null, wizard: false, toured: false, prank: true, yarn: null });
+  fs.writeFileSync(file, JSON.stringify({ box: { x: 'a' }, wizard: 'ja', yarn: { x: 'b' } }));
+  assert.deepEqual(loadToys(file), { box: null, wizard: false, toured: false, prank: true, yarn: null });
 });
 
 test('doos landt op de vloer van het scherm eronder', () => {

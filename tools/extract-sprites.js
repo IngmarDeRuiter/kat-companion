@@ -24,12 +24,14 @@ const POSE_SHEET = {
 const WALK_SHEETS = [
   { file: 'pixellab/loop-8-frames.png', cell: 256, frames: 8, prefix: 'walk' },
   { file: 'pixellab/wizard-loop-8-frames.png', cell: 256, frames: 8, prefix: 'wizard-walk' },
+  { file: 'pixellab/santa-loop-8-frames.png', cell: 256, frames: 8, prefix: 'santa-walk' },
 ];
 
 // Losse plaatjes uit PixelLab (al transparant): alleen de lege rand eraf.
 const PIXELLAB_POSES = [
   'held', 'fall', 'hungry', 'angry', 'eat', 'bowl-empty', 'bowl-full',
   'hungry-wizard', 'box-empty', 'box-sit', 'box-sleep',
+  'play', 'tangled', 'santa-sit',
 ];
 
 // Het vak waar de zichtbare pixels in zitten.
@@ -55,6 +57,24 @@ function cutPaper(img) {
     if (!yellow && !black) d[i + 3] = 0;
   });
   return out;
+}
+
+// Alleen de ronde bol uit yarn.png: PixelLab tekent er altijd een los draadje aan, dat tekent de code zelf.
+// Cirkel uit de linkerrand (daar zit geen draadje): de rij die het verst naar links steekt is het midden.
+function roundBall(img) {
+  const { width, height, data } = img.bitmap;
+  let minX = width, cy = 0, minY = height;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] <= 128) continue;
+      if (y < minY) minY = y;
+      if (x < minX) { minX = x; cy = y; }
+      break;
+    }
+  }
+  const r = cy - minY, cx = minX + r;
+  img.scan(0, 0, width, height, (x, y, i) => { if (Math.hypot(x - cx, y - cy) > r + 0.5) data[i + 3] = 0; });
+  return img.crop(cx - r, cy - r, 2 * r + 1, 2 * r + 1);
 }
 
 // Loopframe met het papiertje onder de bek. Links en rechts evenveel extra ruimte, zodat de kat gecentreerd blijft.
@@ -190,6 +210,10 @@ function drawFigure(src, fig, canvasW, canvasH, offX, offY) {
     await img.crop(b.minX, b.minY, b.maxX - b.minX + 1, b.maxY - b.minY + 1).writeAsync(path.join(OUT_DIR, `${name}.png`));
     console.log(`${name}.png`);
   }
+
+  // --- Bol wol ---
+  await roundBall(await Jimp.read(path.join(ROOT, 'pixellab', 'yarn.png'))).writeAsync(path.join(OUT_DIR, 'yarn.png'));
+  console.log('yarn.png');
 
   // --- Loopframes: vakjes uitknippen, horizontaal laten staan (PixelLab houdt de neus op dezelfde plek),
   // maar elk frame met het laagste pootje op dezelfde vloerlijn zetten, zodat de kat niet zweeft.

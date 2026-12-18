@@ -7,7 +7,7 @@ const { Hunger } = require('./hunger');
 const icons = require('./icons');
 const { loadName, saveName } = require('./name');
 const { loadToys, saveToys, boxOnFloor } = require('./toys');
-const { wakeDetector } = require('./wake');
+const { wakeDetector, greetDetector } = require('./wake');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -81,6 +81,7 @@ function sendDisplays() {
   const info = displaysInfo();
   if (!info.displays.length) return; // tijdens slaapstand kan er even geen scherm zijn
   if (win && !win.isDestroyed()) win.webContents.send('displays-changed', info);
+  if (yarnWin && !yarnWin.isDestroyed()) yarnWin.webContents.send('displays-changed', info);
 }
 
 // Na slaapstand, ontgrendelen of een scherm dat uit was kan het venster of de renderer vastzitten (kat niet meer klikbaar).
@@ -104,9 +105,17 @@ function reviveAfterWake() {
 // Elke 3 seconden: weer bovenop zetten, want Windows haalt de taakbalk soms naar voren.
 // Meteen ook kijken of er net iemand terug is (zie wake.js).
 const justBack = wakeDetector();
+const greetBack = greetDetector();
+let pendingGreet = false; // na lange afwezigheid: de kat begroet je (ook als hij net een nieuw venster krijgt)
 function tick() {
-  if (justBack(Date.now(), powerMonitor.getSystemIdleTime())) reviveAfterWake();
+  const now = Date.now(), idle = powerMonitor.getSystemIdleTime();
+  if (justBack(now, idle)) reviveAfterWake();
+  if (greetBack(now, idle)) {
+    pendingGreet = true;
+    setTimeout(() => { if (pendingGreet) { pendingGreet = false; send('greet'); } }, 5000); // na een eventueel nieuw venster
+  }
   if (boxWin && !boxWin.isDestroyed()) boxWin.setAlwaysOnTop(true, 'screen-saver');
+  if (yarnWin && !yarnWin.isDestroyed()) yarnWin.setAlwaysOnTop(true, 'screen-saver');
   catOnTop();
 }
 
@@ -134,6 +143,7 @@ function buildTrayMenu() {
     { label: 'Rondleiding', click: () => send('tour') },
     { label: 'Naar het hoofdscherm roepen', click: () => win.webContents.send('call-cat') },
     toys.box ? { label: 'Doos weghalen', click: removeBox } : { label: 'Doos neerzetten', click: putBoxNearCat },
+    toys.yarn ? { label: 'Bol wol weghalen', click: removeYarn } : { label: 'Bol wol neerleggen', click: putYarnNearCat },
     {
       label: 'Tovenaarshoed op',
       type: 'checkbox',
@@ -413,6 +423,73 @@ function setBoxInside(inside) {
 
 ipcMain.on('box-inside', (_e, inside) => setBoxInside(inside));
 
+// ---------- Bol wol: eigen venster met eigen natuurkunde (renderer/yarn.js) ----------
+const YARN_W = 150, YARN_H = 60;
+let yarnWin = null;
+let yarnState = null; // laatste stand van de bol: { x, y (onderkant), vx, onFloor, held, rest }
+
+function showYarn() {
+  if (yarnWin && !yarnWin.isDestroyed()) return;
+  yarnWin = new BrowserWindow({
+    width: YARN_W,
+    height: YARN_H,
+    transparent: true,
+    frame: false,
+    resizable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    focusable: false,
+    alwaysOnTop: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'yarn-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
+  });
+  yarnWin.setAlwaysOnTop(true, 'screen-saver');
+  yarnWin.setIgnoreMouseEvents(true, { forward: true });
+  yarnWin.loadFile(path.join(__dirname, 'renderer', 'yarn.html'));
+  yarnWin.once('ready-to-show', () => { yarnWin.showInactive(); catOnTop(); });
+  yarnWin.on('closed', () => { yarnWin = null; });
+}
+
+function putYarnNearCat() {
+  const b = win.getBounds();
+  toys.yarn = { x: b.x + WIN_W / 2 - 160 }; // naast de kat; yarn.js zet hem op een scherm als dit erbuiten valt
+  saveToysSafe();
+  showYarn();
+  if (tray) tray.setContextMenu(buildTrayMenu());
+}
+
+function removeYarn() {
+  toys.yarn = null;
+  saveToysSafe();
+  if (yarnWin && !yarnWin.isDestroyed()) yarnWin.destroy();
+  yarnState = null;
+  send('yarn', null);
+  if (tray) tray.setContextMenu(buildTrayMenu());
+}
+
+const yarnAlive = () => yarnWin && !yarnWin.isDestroyed();
+ipcMain.handle('yarn-init', () => ({ ...displaysInfo(), x: toys.yarn ? toys.yarn.x : null, winW: YARN_W, winH: YARN_H }));
+ipcMain.on('move-yarn', (_e, x, y) => {
+  if (yarnAlive()) yarnWin.setBounds({ x: Math.round(x), y: Math.round(y), width: YARN_W, height: YARN_H });
+});
+ipcMain.on('yarn-ignore', (_e, ignore) => {
+  if (!yarnAlive()) return;
+  if (ignore) yarnWin.setIgnoreMouseEvents(true, { forward: true });
+  else yarnWin.setIgnoreMouseEvents(false);
+});
+ipcMain.on('yarn-state', (_e, s) => {
+  if (!toys.yarn) return; // net weggehaald
+  yarnState = s;
+  send('yarn', s);
+  if (s.rest && Math.abs(toys.yarn.x - s.x) > 2) { toys.yarn = { x: Math.round(s.x) }; saveToysSafe(); }
+});
+ipcMain.on('yarn-kick', (_e, vx, vy) => { if (yarnAlive()) yarnWin.webContents.send('kick', vx, vy); });
+
 // ---------- IPC ----------
 ipcMain.on('fed', () => { hunger.feed(); pushHunger(); });
 ipcMain.handle('prank-step', (_e, i) => {
@@ -441,9 +518,11 @@ ipcMain.on('move-window', (_e, x, y) => {
   win.setBounds({ x: Math.round(x), y: Math.round(y), width: WIN_W, height: WIN_H });
 });
 
+function takeGreet() { const g = pendingGreet; pendingGreet = false; return g; }
+
 ipcMain.handle('get-init', () => {
   setBoxInside(false); // nieuw kattenvenster (ook na slaapstand): de kat begint buiten de doos
-  return { ...displaysInfo(), paused, name: catName, box: boxInfo(), wizard: toys.wizard, prank: toys.prank, tour: !toys.toured, spot: catSpot, winW: WIN_W, winH: WIN_H };
+  return { ...displaysInfo(), paused, name: catName, box: boxInfo(), wizard: toys.wizard, prank: toys.prank, tour: !toys.toured, yarn: yarnState, greet: takeGreet(), spot: catSpot, winW: WIN_W, winH: WIN_H };
 });
 
 ipcMain.handle('get-cursor', () => screen.getCursorScreenPoint());
@@ -469,6 +548,7 @@ app.whenReady().then(() => {
   setInterval(tick, 3000);
   createTray();
   if (toys.box) placeBox(toys.box.x, toys.box.y); // doos van de vorige keer terugzetten
+  if (toys.yarn) showYarn();
   setupHunger();
   setupAutoUpdates();
   screen.on('display-metrics-changed', sendDisplays);

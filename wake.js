@@ -16,4 +16,19 @@ function wakeDetector() {
   };
 }
 
-module.exports = { wakeDetector };
+const LONG_AWAY = 30 * 60;      // seconden weg (of slaapstand) voordat de kat je begroet
+
+// Begroeting: true (één keer) zodra iemand weer iets doet na een lange afwezigheid of lange slaapstand.
+function greetDetector() {
+  let last = null;
+  let pending = false;
+  return (now, idleSeconds) => {
+    if (last !== null && now - last > LONG_AWAY * 1000) pending = true; // timer stond lang stil: pc sliep
+    last = now;
+    if (idleSeconds >= LONG_AWAY) pending = true;
+    if (pending && idleSeconds < 10) { pending = false; return true; }
+    return false;
+  };
+}
+
+module.exports = { wakeDetector, greetDetector };

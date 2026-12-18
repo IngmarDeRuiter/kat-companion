@@ -21,7 +21,7 @@ Repo (publiek): https://github.com/IngmarDeRuiter/kat-companion
 - `pixellab/referentie-256.png` — `stand.png` verkleind naar 240 px breed op 256×256, gebruikt als begin- én eindframe in PixelLab
 - `Pixelkat loopanimatie in vijf frames.png`, `Gemini_Generated_Image_9mnt…/z83g….jfif` — oude/afgekeurde loopbladen (niet meer gebruikt)
 - `tools/extract-sprites.js` — Jimp-script: flood-fill vanaf de randen haalt de grijze achtergrond weg, daarna wordt elke samenhangende figuur een eigen PNG (kleine componenten zoals de tekst "Frame 1" vallen weg). Loopframes: vakjes uit het PixelLab-raster, horizontaal ongewijzigd (neus staat al op dezelfde plek), elk frame met het laagste pootje op dezelfde vloerlijn zodat de kat niet zweeft. Bestandsnamen van de bronnen staan bovenin het script.
-- `sprites/*.png` — gegenereerd: `sit`, `sit-bowtie`, `loaf`, `sleep-curl`, `sleep-stretch`, `walk-0`..`walk-7`, `wizard-walk-0`..`7`, `box-*`, `hungry-wizard` en `stand` (ongebruikt)
+- `sprites/*.png` — gegenereerd: `sit`, `sit-bowtie`, `loaf`, `sleep-curl`, `sleep-stretch`, `walk-0`..`walk-7`, `wizard-walk-0`..`7`, `santa-walk-0`..`7`, `santa-sit`, `box-*`, `hungry-wizard`, `play`, `tangled`, `yarn` en `stand` (ongebruikt)
 - `main.js` — hoofdproces: één klein transparant venster (320×280) dat met de kat meebeweegt, tray-menu, IPC.
 - `preload.js` — `window.catApi` brug (contextIsolation aan, geen nodeIntegration).
 - `renderer/cat.js` — al het gedrag: state machine + animatielus.
@@ -29,6 +29,7 @@ Repo (publiek): https://github.com/IngmarDeRuiter/kat-companion
 - `build/icon.png` — app-icoon voor de .exe.
 - `name.js` + `name-preload.js` + `renderer/name.html`/`name.js` — naam van de kat (zie hieronder).
 - `toys.js` + `renderer/box.html` — doos en tovenaarshoed (zie hieronder).
+- `yarn-preload.js` + `renderer/yarn.html`/`yarn.js` — bol wol (eigen venster).
 
 ## Hoe het werkt
 
@@ -79,9 +80,15 @@ Afgesproken aanpak:
 - **Maken in PixelLab, zoals de tovenaar**: foto of beschrijving van de echte kat → eerst `referentie-256.png` bewerken met Pixen (1 generatie) tot die kat, zelfde houding en maat → die als begin- en eindframe voor de loop (PixMiniMax, 1 generatie) → losse poses met Pixen-edit van de bestaande poses ("make this the cat from ..., keep the pose exactly the same"), ±1 generatie per pose. Doosplaatjes: Pixen-edit van `box-sit`/`box-sleep`. Drag-frames (papiertje) maakt `npm run sprites` vanzelf. Ongeveer 15 plaatjes per volledige skin.
 - `tools/extract-sprites.js` en `SPRITES`/maskers in `cat.js` moeten dan per skin werken; `mul` per skin controleren (meten zoals bij `wizard-walk`).
 
-## Plan voor v1.5.0: bol wol, begroeting, kerstmuts (akkoord 2026-12-17, nog niet gebouwd)
+## Bol wol, begroeting, kerstmuts (akkoord 2026-12-17, gebouwd 2026-12-18, gereleaset in v1.5.0)
 
-Ingmar maakt de plaatjes zelf in PixelLab en pakt dit later op. **Niet zelf tekenen met code** (zoals bij de roos); pas bouwen als de plaatjes er zijn.
+Zo gebouwd:
+- **Kerstmuts**: `SANTA` naast `WIZARD` in `cat.js`; `setSprite()` kiest tovenaar (zelf aangezet) > kerstmuts (`getMonth() === 11`) > niets. `sit`/`sit-bowtie` → `santa-sit` (`mul` 1.5, gemeten), `walk-N` → `santa-walk-N` (1.87). Andere poses zonder muts. Geen menu-optie om hem uit te zetten.
+- **Begroeting**: `greetDetector()` in `wake.js` (getest): true zodra iemand weer iets doet na ≥30 min stilte of ≥30 min slaapstand. Het hoofdproces zet `pendingGreet`; de kat krijgt het via `get-init` (nieuw venster) of anders na 5 s via `greet`. Tekst via `greeting()` in `cat.js`: goeienacht/morgen/middag/avond, 24–26 december "Vrolijk kerstfeest!". Ook bij opstarten en wakker maken uit pauze.
+- **Bol wol**: eigen venster `yarnWin` (150×60, `yarn-preload.js`, `renderer/yarn.html`/`yarn.js`) met eigen natuurkunde: zwaartekracht, uitrollen, stuiteren tegen de buitenranden. Klik-door behalve op de bol (cursor zelf pollen, zoals de kat). Slepen = gooien, klikken = duwtje. Het draadje tekent `yarn.js` (canvas), kort, binnen het venster. Stand gaat via `yarn-state` naar het hoofdproces → `yarn` naar de kat; tikken via `yarn-kick` → `kick`. Plek in `toys.json` (`yarn: { x }`).
+- Kat: modus `yarn` (`playStep()`): rent erheen (`runSpeed`), tikt bij `REACH` 50 px (pose `play`), 3–6 tikken → "Gaaap... moe" en slapen, daarna 5 min niet. 12% kans per tik verstrikt (`tangled`, "Help?"): aaien maakt los, anders na 12 s zelf. Begint vanzelf in `nextAction()` (gewicht 14) of als je de bol gooit (vx > 250) terwijl hij zit of loopt.
+- `npm run sprites`: `roundBall()` knipt het losse PixelLab-draadje van `yarn.png` af (cirkel uit de linkerrand).
+- Getest op Ingmars pc (2026-12-18, dev): kerstmuts zichtbaar, bol gooien met nagebootste muis → bol rolt, kat met muts rent erachteraan en tikt (schermafdrukken). Verstrikt, moe worden en de begroeting na 30 min niet op het scherm gezien.
 
 - **Bol wol**: tray → neerleggen / weghalen, net als de doos. Oppakken en gooien: rolt over de taakbalk, stuitert tegen de rand, laat een draadje achter (draad tekent de code). De kat rent erachteraan en tikt ertegen, na een paar keer is hij moe en gaat hij slapen. Af en toe verstrikt: "Help?".
 - **Begroeting**: "Goeiemorgen!" of "Je bent er weer!" als je terugkomt. Haakt aan op `wakeDetector` (`wake.js`), maar pas na langere afwezigheid, niet al na 60 s. Geen plaatjes nodig.
@@ -100,7 +107,7 @@ Plaatjes (naar `pixellab/`, 256×256, Remove background aan; ±7 generaties):
 
 Controleren bij de kerstmuts: Remove background kan het wit weghalen (bont en pompon). Dan die stap uitlaten.
 
-**Gemaakt 2026-12-18 (door Claude via Chrome), staan in `pixellab/`; code nog niet gebouwd.** Afwijkingen van de tabel:
+**Plaatjes gemaakt 2026-12-18 (door Claude via Chrome).** Afwijkingen van de tabel:
 - Remove background liet het wit van de muts heel; geen probleem.
 - `yarn.png`: de prompt uit de tabel gaf een donkere, drukke bol die het hele vlak vulde. Gebruikt: Detail = *Low detail* en *small cute ... bright red yarn ... lots of empty space*. Pixen tekent **altijd een los draadje** rechtsonder, ook met "no loose end, no string" (3 pogingen). Bij het bouwen het draadje wegknippen (alles buiten de cirkel) of laten aansluiten op de draad die de code tekent.
 - `santa-sit.png`: PixelLab accepteert maximaal 256×256. `sit.png` (309×376) is eerst op een vierkant vlak gezet en verkleind naar 256 (factor 0,681), dus `mul` ≈ 1/0,681 ≈ 1,47 i.p.v. 1. Na `npm run sprites` controleren door te meten.
@@ -120,7 +127,7 @@ De app wordt gedeeld met een vriend. Updates moeten automatisch binnenkomen, zon
 - **Zo gebouwd:** `electron-updater` in `main.js` (`setupAutoUpdates`): check 10 s na start en elke 4 uur, alleen als `app.isPackaged`. Bij `update-downloaded` zegt de kat "Nieuwe versie klaar!" en toont het tray-menu "Update installeren en herstarten"; anders installeert hij bij afsluiten. Tray toont ook de versie en "Zoek naar updates".
 - `package.json` → `build.publish`: GitHub `IngmarDeRuiter/kat-companion`, `releaseType: release` (anders maakt electron-builder een draft die niemand ziet). Release bevat `Kat-Setup-x.y.z.exe`, `.blockmap` en `latest.yml` (die laatste leest de updater).
 - **`tools/release.js`**: controleert schone werkmap → pusht en maakt tag `v<versie>` → maakt zelf een **concept**-release (`gh release create --draft`) → electron-builder uploadt daarin (`releaseType=draft`) → controleert dat `.exe`, `.blockmap` en `latest.yml` er staan → pas dan publiceren (`gh release edit --draft=false --latest`). Reden: electron-builder uploadt parallel en maakte bij v1.0.0 per bestand een eigen release (twee releases met dezelfde tag). Na publiceren kan een downloadlink een paar minuten 404 geven (GitHub-cache), dat trekt vanzelf bij.
-- Releases: v1.0.0 (2026-12-07), de eerste. v1.1.0 (2026-12-12, voeren + slaapstand-fix), alleen Windows: geen .dmg. v1.2.0 (2026-12-13, naam geven), Windows + Mac. v1.3.0 (2026-12-13, doos + tovenaar), Windows + Mac. v1.3.1 (2026-12-13, platte 2D-doos), Windows + Mac. v1.4.0 (2026-12-17, roos + bevroren kat na scherm uit), Windows + Mac. v1.4.1 (2026-12-18, rondleiding), Windows + Mac. v1.4.2 (2026-12-18, iconen-grap uit te zetten, README voor vrienden), Windows + Mac.
+- Releases: v1.0.0 (2026-12-07), de eerste. v1.1.0 (2026-12-12, voeren + slaapstand-fix), alleen Windows: geen .dmg. v1.2.0 (2026-12-13, naam geven), Windows + Mac. v1.3.0 (2026-12-13, doos + tovenaar), Windows + Mac. v1.3.1 (2026-12-13, platte 2D-doos), Windows + Mac. v1.4.0 (2026-12-17, roos + bevroren kat na scherm uit), Windows + Mac. v1.4.1 (2026-12-18, rondleiding), Windows + Mac. v1.4.2 (2026-12-18, iconen-grap uit te zetten, README voor vrienden), Windows + Mac. v1.5.0 (2026-12-18, bol wol, kerstmuts, begroeting), Windows + Mac.
 - **macOS (2026-12-09):** geen electron-updater (werkt alleen ondertekend). `checkMacRelease()` vraagt via de GitHub API de laatste release op; staat daar een `.dmg` en is de tag niet `v<eigen versie>`, dan toont het menu "Download de nieuwste versie van GitHub" (opent de releasepagina). Elke release heeft dus ook een `.dmg` nodig, anders zien Mac-gebruikers niets. Sinds v1.2.0 bouwt `.github/workflows/mac.yml` (macOS-runner, arm64) die vanzelf zodra een release gepubliceerd wordt en uploadt hem erbij (duurt een paar minuten). Mislukt? Actions → Mac-dmg → Run workflow met de tag.
 - `gh` staat in `C:\Program Files\GitHub CLI\gh.exe` (geïnstalleerd 2026-12-07, ingelogd als IngmarDeRuiter).
 

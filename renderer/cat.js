@@ -43,6 +43,10 @@
     'box-sit': { dir: 1, mul: 1.87 }, // zelfde maat als BOX_SCALE in main.js
     'box-sleep': { dir: 1, mul: 1.87 },
     'hungry-wizard': { dir: 1, mul: 1.87 },
+    'play': { dir: 1, mul: 1.87 },    // tik tegen de bol wol
+    'tangled': { dir: 1, mul: 1.87 }, // verstrikt in de wol
+    // Kerstmuts: sit.png eerst verkleind naar 256 px voor PixelLab (factor 0.68); gemeten aan de breedte van het lijf.
+    'santa-sit': { dir: 0, mul: 1.5 },
   };
   const BOWL_X = 100; // afstand van het midden van de kat tot het midden van het bakje
   const WALK_FRAMES = ['walk-0', 'walk-1', 'walk-2', 'walk-3', 'walk-4', 'walk-5', 'walk-6', 'walk-7'];
@@ -51,10 +55,15 @@
   const FRAMES = { walk: WALK_FRAMES, drag: DRAG_FRAMES };
   // Verkleed als tovenaar: deze plaatjes worden vervangen; voor de rest gaat de hoed even af.
   const WIZARD = { sit: 'hungry-wizard', 'sit-bowtie': 'hungry-wizard' };
+  // In december vanzelf een kerstmuts op; de tovenaarshoed (zelf gekozen) gaat voor.
+  const SANTA = { sit: 'santa-sit', 'sit-bowtie': 'santa-sit' };
   for (const name of WALK_FRAMES) {
     WIZARD[name] = `wizard-${name}`;
     SPRITES[`wizard-${name}`] = { dir: 1, mul: 1.87 };
+    SANTA[name] = `santa-${name}`;
+    SPRITES[`santa-${name}`] = { dir: 1, mul: 1.87 };
   }
+  const december = () => new Date().getMonth() === 11;
 
   const api = window.catApi;
   const catEl = document.getElementById('cat');
@@ -107,6 +116,9 @@
   let stage = 'full';        // 'full' | 'hungry' | 'angry', komt uit het hoofdproces (hunger.js)
   let explaining = null;     // lopende timers als de kat iets uitlegt (rondleiding of voeren)
   let sneak = null;          // lopende icoon-grap: { steps, i, carrying, busy, x, y }
+  let yarn = init.yarn || null; // bol wol: { x, y (onderkant), vx, onFloor, held, rest } of null
+  let play = null;           // spelen met de bol: { kicks, max, time, wait }
+  let tiredUntil = 0;        // na het spelen even niet opnieuw
   let bowlRect = null;       // plek van het etensbakje in het venster (null = geen bakje)
   let lastRect = { left: 0, top: 0, w: 0, h: 0, flip: false };
   let winPos = { x: NaN, y: NaN };
@@ -127,7 +139,8 @@
 
   function setSprite(sprite) {
     cat.base = sprite; // zonder verkleding, zodat de hoed aan/uit meteen het plaatje wisselt
-    const shown = (dressed && WIZARD[sprite]) || sprite;
+    const costume = dressed ? WIZARD : december() ? SANTA : null;
+    const shown = (costume && costume[sprite]) || sprite;
     if (cat.sprite !== shown) {
       cat.sprite = shown;
       catEl.src = `../sprites/${shown}.png`;
@@ -259,6 +272,64 @@
     ], 'sit', api.toured);
   }
 
+  // Begroeting die bij het tijdstip past.
+  function greeting() {
+    const now = new Date(), h = now.getHours();
+    if (december() && now.getDate() >= 24 && now.getDate() <= 26) return 'Vrolijk kerstfeest!';
+    return h < 6 ? 'Goeienacht!' : h < 12 ? 'Goeiemorgen!' : h < 18 ? 'Goeiemiddag!' : 'Goeienavond!';
+  }
+
+  // ---------- Bol wol: erachteraan rennen en ertegen tikken, tot hij moe is ----------
+  const REACH = 50; // van het midden van de kat tot het midden van de bol bij een tik
+  const yarnNearby = () => yarn !== null && !yarn.held && displayAt(yarn.x, yarn.y - 2) === displayAt(cat.x, cat.y);
+  const canPlay = () => stage === 'full' && !paused && !explaining && performance.now() > tiredUntil;
+
+  function startPlay(thrown) {
+    play = { kicks: 0, max: Math.round(rand(3, 6)), time: 0, wait: 0 };
+    goingToBox = false;
+    cat.mode = 'yarn';
+    setPose('walk');
+    if (thrown) bubble(pick({ '!': 2, 'Wol!': 2, 'Hebbes!': 1 }));
+  }
+
+  function swat(dir) {
+    cat.dir = dir;
+    setPose('play');
+    play.kicks++;
+    play.wait = 0.6;
+    if (Math.random() < 0.12) { // af en toe verstrikt
+      play = null;
+      startIdle('tangled', 12);
+      bubble('Help?', 2.5);
+      return;
+    }
+    api.kickYarn(dir * rand(280, 560), -rand(120, 380));
+    if (Math.random() < 0.3) bubble(pick({ 'Pats!': 2, 'Hihi!': 1, 'Mrrp!': 2 }));
+  }
+
+  function playStep(dt) {
+    play.time += dt;
+    if (play.wait > 0) { play.wait -= dt; return; } // even na de tik
+    if (play.kicks >= play.max) { // moe: even slapen
+      play = null;
+      tiredUntil = performance.now() + 5 * 60 * 1000;
+      startIdle('sleep-curl', rand(30, 60));
+      bubble(pick({ 'Gaaap... moe': 1, 'Even uitrusten...': 1 }), 2.5);
+      return;
+    }
+    if (!yarnNearby() || play.time > 30 || stage !== 'full' || paused) { play = null; startIdle('sit', rand(3, 6)); return; }
+    const d = yarn.x - cat.x;
+    if (Math.abs(d) <= REACH && yarn.onFloor) { swat(d >= 0 ? 1 : -1); return; }
+    cat.dir = d >= 0 ? 1 : -1;
+    const move = Math.max(0, Math.min(CONFIG.runSpeed * dt, Math.abs(d) - REACH + 2));
+    setPose('walk');
+    if (move > 0) {
+      const scr = displayAt(cat.x, cat.y), half = sizeOf(WALK_FRAMES[0]).w / 2;
+      cat.x = Math.max(scr.bounds.x + half, Math.min(scr.bounds.x + scr.bounds.width - half, cat.x + cat.dir * move));
+      stepLegs(move);
+    }
+  }
+
   // ---------- Iconen verslepen: over het bureaublad naar een icoon en ermee naar de plek van een ander ----------
   const ICON_MID = 24;                  // van de iconpositie (linksboven) naar het midden van het plaatje
   const MOUTH = { x: 60, y: 55 };       // van de pootjes van de kat naar zijn bek
@@ -327,17 +398,22 @@
     if (paused) { startIdle('sleep-curl', 9999); return; }
     if (stage !== 'full') { beHungry(); return; }
     const toBox = boxNearby() ? 15 : 0;
+    const toYarn = yarnNearby() && canPlay() ? 14 : 0;
     let choice;
     switch (cat.pose) {
+      case 'tangled':
+        startIdle('sit', rand(3, 6));
+        bubble('Pfff, los!');
+        return;
       case 'rose-sit':
         startIdle('rose-love', 4);
         bubble(pick({ 'Prrrrr...': 1, '*spint*': 1 }), 2.5);
         return;
       case 'walk':
-        choice = pick({ sit: 35, loaf: 20, 'sit-bowtie': 8, walk: 27, sleep: 10, box: toBox }); break;
+        choice = pick({ sit: 35, loaf: 20, 'sit-bowtie': 8, walk: 27, sleep: 10, box: toBox, yarn: toYarn }); break;
       case 'sit':
       case 'sit-bowtie':
-        choice = pick({ walk: 50, loaf: 18, sleep: 14, chase: 18, box: toBox, wizard: dressed ? 0 : 4 }); break;
+        choice = pick({ walk: 50, loaf: 18, sleep: 14, chase: 18, box: toBox, yarn: toYarn, wizard: dressed ? 0 : 4 }); break;
       case 'loaf':
         choice = pick({ sleep: 50, walk: 30, sit: 20 }); break;
       default: // na het slapen eerst even rechtop
@@ -350,6 +426,7 @@
       case 'sit-bowtie': startIdle('sit-bowtie', rand(5, 9)); bubble('*deftig*'); break;
       case 'loaf': startIdle('loaf', rand(8, 18)); break;
       case 'box': goingToBox = true; startWalk(box.x); break;
+      case 'yarn': startPlay(false); break;
       case 'wizard':
         startIdle('hungry-wizard', rand(6, 9));
         bubble(pick({ 'Abracadabra!': 1, 'Hocus pocus!': 1, '*poef*': 1 }));
@@ -464,6 +541,12 @@
   const roseEarned = petCounter(); // zie petting.js
 
   function pet() {
+    if (cat.pose === 'tangled') { // losmaken
+      startIdle('sit', rand(4, 6));
+      bubble('Dankjewel!');
+      for (let i = 0; i < 3; i++) setTimeout(() => floatText('♥', 'heart'), i * 180);
+      return;
+    }
     if (cat.mode === 'sleep') {
       bubble(pick({ '?!': 1, 'Mrrhh...': 1 }));
       startIdle(cat.pose === 'box-sleep' ? 'box-sit' : 'sit', rand(3, 6));
@@ -514,7 +597,7 @@
   api.onPaused((p) => {
     paused = p;
     if (p) { bubble('Welterusten'); startIdle('sleep-curl', 9999); }
-    else { bubble('Goeiemorgen!'); startIdle('sit', 3); }
+    else { bubble(greeting()); startIdle('sit', 3); }
   });
   api.onName((name) => { catName = name; });
   api.onBox((b) => {
@@ -532,6 +615,14 @@
     if (on) { bubble('Tadaa!'); sparkle(); } else bubble('Hoed af');
   });
   api.onTour(tour);
+  api.onGreet(() => { if (!paused) bubble(pick({ [greeting()]: 2, 'Je bent er weer!': 2 }), 2.5); });
+  api.onYarn((s) => {
+    yarn = s;
+    if (!s && cat.mode === 'yarn') { play = null; startIdle('sit', rand(3, 6)); return; }
+    // Weggegooid of weggeduwd: erachteraan.
+    const calm = ['idle', 'walk'].includes(cat.mode) && !cat.pose.startsWith('box-') && cat.pose !== 'tangled';
+    if (s && !s.held && Math.abs(s.vx) > 250 && calm && canPlay() && yarnNearby()) startPlay(true);
+  });
   api.onPrankSetting((on) => {
     canPrank = api.canPrank && on;
     GRUMBLES.angry['Pas op je iconen...'] = canPrank ? 1 : 0;
@@ -577,6 +668,9 @@
         }
         break;
       }
+      case 'yarn':
+        playStep(dt);
+        break;
       case 'idle':
         cat.timer -= dt;
         if (cat.timer <= 0) nextAction();
@@ -687,6 +781,10 @@
   }
 
   if (paused) startIdle('sleep-curl', 9999);
-  else { setPose('sit'); if (!spot) bubble('Hoi!'); }
+  else {
+    setPose('sit');
+    if (!spot) bubble(greeting());
+    else if (init.greet) setTimeout(() => bubble(pick({ [greeting()]: 2, 'Je bent er weer!': 2 }), 2.5), 1500);
+  }
   requestAnimationFrame(frame);
 })();

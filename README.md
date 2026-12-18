@@ -1,6 +1,6 @@
 # Kat-companion
 
-Een pixel-art kat die over je taakbalk loopt. Hij gaat zitten, slaapt, laat zich aaien en oppakken, kruipt in een doos, en wil op tijd eten. Werkt op Windows en op Macs met een Apple-chip (M1 of nieuwer).
+Een pixel-art kat die over je taakbalk loopt. Hij gaat zitten, slaapt, laat zich aaien en oppakken, kruipt in een doos, speelt met een bol wol en wil op tijd eten. In december draagt hij een kerstmuts. Werkt op Windows en op Macs met een Apple-chip (M1 of nieuwer).
 
 ## Installeren op Windows
 
@@ -26,7 +26,11 @@ Op de Mac gaan updates niet vanzelf. Is er een nieuwe versie, dan staat er in he
 
 - **Klikken**: aaien. Aai hem een paar keer achter elkaar en kijk wat er gebeurt.
 - **Slepen**: oppakken. Loslaten laat hem vallen; met vaart gooi je hem weg, ook naar een ander scherm.
-- **Het menu**: klik op het kat-icoon rechtsonder bij de klok (Windows) of in de menubalk (Mac). Daar kun je hem een naam geven, een doos neerzetten, een tovenaarshoed opzetten, laten slapen, terugroepen, de rondleiding opnieuw bekijken en hem afsluiten.
+- **Het menu**: klik op het kat-icoon rechtsonder bij de klok (Windows) of in de menubalk (Mac). Daar kun je hem een naam geven, een doos neerzetten, een bol wol neerleggen, een tovenaarshoed opzetten, laten slapen, terugroepen, de rondleiding opnieuw bekijken en hem afsluiten.
+
+## Bol wol
+
+Leg via het menu een bol wol neer. Gooi hem weg (slepen en loslaten) of klik erop voor een duwtje: de kat rent erachteraan. Na een paar keer is hij moe. Raakt hij verstrikt, aai hem dan om hem los te maken.
 
 ## Voeren (lees dit even)
 

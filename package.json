@@ -1,6 +1,6 @@
 {
   "name": "kat-companion",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "description": "Desktop-kat die over je bureaublad en taakbalk loopt",
   "main": "main.js",
   "scripts": {
@@ -33,6 +33,7 @@
       "name.js",
       "name-preload.js",
       "toys.js",
+      "yarn-preload.js",
       "wake.js",
       "renderer/**",
       "sprites/**",
